@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from client_support import fail, image_part, request_json
+from client_support import fail, file_url, image_part, image_url, request_json
 
 DEFAULT_API = os.environ.get("SPARKSTACK_DECIDE_URL", "http://localhost:9194")
 
@@ -125,16 +125,36 @@ def main() -> None:
         default=[],
         help="image for a text state; repeatable",
     )
+    parser.add_argument(
+        "--video",
+        type=Path,
+        action="append",
+        default=[],
+        help="video for the state, or the whole state; repeatable",
+    )
     parser.add_argument("--json", action="store_true", help="print the raw response")
     parser.add_argument("--api", default=DEFAULT_API, help="service base URL")
     parser.add_argument("--timeout", type=float, default=300)
     args = parser.parse_args()
 
-    if (args.state is None) == (args.state_file is None):
-        parser.error("provide exactly one of --state or --state-file")
-    state = attach_images(read_state(args), args.image)
+    if args.state is not None and args.state_file is not None:
+        parser.error("provide at most one of --state or --state-file")
+    if args.state is None and args.state_file is None and not args.video:
+        parser.error("provide --state, --state-file or --video")
+    state: Any = None
+    if args.state is not None or args.state_file is not None:
+        state = read_state(args)
+    if args.video:
+        image_urls = [image_url(path) for path in args.image]
+    else:
+        image_urls = []
+        state = attach_images(state, args.image)
     questions = read_questions(args.questions)
-    payload = {"state": state, "questions": questions}
+    payload: dict[str, Any] = {"state": state, "questions": questions}
+    if args.video:
+        payload["files"] = [file_url(path) for path in args.video]
+        if image_urls:
+            payload["images"] = image_urls
     url = args.api.rstrip("/") + "/v1/systemone"
 
     started = time.monotonic()

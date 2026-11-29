@@ -9,7 +9,7 @@ your LAN — agents, apps, other machines — are its clients:
 | Port | Endpoint | Serves | Guide |
 |---|---|---|---|
 | `:9193` | `POST /v1/chat/completions` | 27B chat + vision | [chat](docs/chat-api.md) |
-| `:9194` | `POST /v1/systemone` | one-shot decisions (yes/no/score) | [decisions](docs/decisions-api.md) |
+| `:9194` | `POST /v1/systemone` | one-shot decisions (text/image/video) | [decisions](docs/decisions-api.md) |
 | `:9195` | `POST /v1/embeddings` | text/image/video/audio embeddings | [embeddings](docs/embeddings-api.md) |
 | `:9198` | `POST /v1/rerank` | cross-encoder reranking | [reranking](docs/reranking-api.md) |
 | `:9196` | `POST /v1/images/generations` | FLUX.3 image generation + editing | [images](docs/image-api.md) |
@@ -35,7 +35,7 @@ image generation and routing inside agent loops.
 in NVFP4 W4A16 with text and image input. SGLang serves it with DFlash2
 speculative decoding, the full 262K context and tool calling. Decisions,
 embeddings and reranking run on llama.cpp; images on stable-diffusion.cpp. The
-whole stack fits in the Spark's 128 GB unified memory with roughly 17 GiB to
+whole stack fits in the Spark's 128 GB unified memory with roughly 12 GiB to
 spare at idle.
 
 ## Install (on the Spark)

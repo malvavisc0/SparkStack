@@ -49,7 +49,7 @@ RUN mkdir -p /src && tar -xzf /tmp/llama.tar.gz -C /src --strip-components=1 \
 # libnccl, which only the CUDA runtime images ship.
 FROM nvcr.io/nvidia/cuda:13.0.1-runtime-ubuntu24.04 AS llama-runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libcurl4 libgomp1 curl ca-certificates \
+      libcurl4 libgomp1 curl ca-certificates ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=llama-builder /src/build/bin/ /opt/llama/bin/
 ENV PATH=/opt/llama/bin:$PATH \

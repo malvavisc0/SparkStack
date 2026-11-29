@@ -60,7 +60,7 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 ## Watchdog
 
 On unified memory an overrun does not error, it freezes the machine. At idle the
-stack leaves about 35 GB available; if available memory drops below 3 GiB the
+stack leaves about 12 GB available; if available memory drops below 3 GiB the
 watchdog stops `vision` first, then `llm`, leaving the small services alone.
 
 One-time setup:

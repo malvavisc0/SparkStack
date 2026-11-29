@@ -10,7 +10,7 @@ loads its models lazily into `data/whisper-data`.
 |---|---|---|---|---|
 | Chat + vision (`llm`, :9193) | Qwen3.8-27B **Coder390** | 27B, NVFP4 W4A16, ~20 GB; 262K context, text + image, reasoning and tool calling | Apache-2.0 | [nerkyor/Qwen3.8-27B-Coder390…DFlash2](https://huggingface.co/nerkyor/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2) |
 | Speculative draft | **DFlash2-FP8** | 2.3 GB, FP8; served with the chat model from `NVFP4/W4A16/DFlash2-FP8` | Apache-2.0 | same repository |
-| Decisions (`utility`, :9194) | **d1-2B** | 1.9B, Q8_0 + mmproj, ~2.0 GB; single-pass decisions, 32K context, 16 languages | LFM Open License v1.0 | [LiquidAI/d1-2B-GGUF](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
+| Decisions (`utility`, :9194) | **d1-2B** | 1.9B, Q8_0 + mmproj, ~2.0 GB; single-pass decisions over text, images and video, 32K context, 16 languages | LFM Open License v1.0 | [LiquidAI/d1-2B-GGUF](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
 | Embeddings (`utility`, :9195) | **EmbeddingGemma 2** | 744M, Q8_0 + mmproj, ~825 MB; 768-dim joint text/image/video/audio space | Apache-2.0 | [unsloth/embeddinggemma-2-GGUF](https://huggingface.co/unsloth/embeddinggemma-2-GGUF) |
 | Reranking (`utility`, :9198) | **Qwen3-Reranker-0.6B** | 0.6B, Q8_0, ~610 MB; cross-encoder query–document scoring | Apache-2.0 | [Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |
 | Images (`vision`, :9196) | **FLUX.3 Image Klein** | 5.5B, Q8_0, ~6.1 GB; text-to-image and multi-reference editing | FLUX Kommunity License (gated) | [unsloth/flux-3-image-klein-GGUF](https://huggingface.co/unsloth/flux-3-image-klein-GGUF) |
@@ -35,7 +35,7 @@ and `models/flux3/upscalers/`; both directories are scanned live.
 
 Designed and budgeted for the DGX Spark (GB10, 128 GB unified memory, `sm_121`).
 Chat at NVFP4 W4A16 (about 22 GB of weights including the DFlash2 draft) with a
-262K context, the rest quantized or FP16 → ~104 GiB resident at idle, ~17 GiB
+262K context, the rest quantized or FP16 → ~110 GiB resident at idle, ~12 GiB
 available; long prompts consume the KV reserve. The watchdog described in
 [operations.md](operations.md) stops the vision profile first, then the LLM,
 when available memory falls below 3 GiB.

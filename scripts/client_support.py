@@ -73,15 +73,20 @@ def request_json(
     return json.loads(body)
 
 
-def image_url(path: Path) -> str:
-    """Return a data URL for an image file."""
-    mime = mimetypes.guess_type(path.name)[0] or "image/png"
+def file_url(path: Path, default_mime: str = "application/octet-stream") -> str:
+    """Return a data URL for any file."""
+    mime = mimetypes.guess_type(path.name)[0] or default_mime
     try:
         data = path.read_bytes()
     except OSError as error:
         raise SystemExit(f"cannot read {path}: {error}") from error
     encoded = base64.b64encode(data).decode("ascii")
     return f"data:{mime};base64,{encoded}"
+
+
+def image_url(path: Path) -> str:
+    """Return a data URL for an image file."""
+    return file_url(path, "image/png")
 
 
 def image_part(path: Path) -> dict[str, Any]:

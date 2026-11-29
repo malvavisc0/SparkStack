@@ -2,9 +2,9 @@
 
 The `d1-decide` service runs LiquidAI d1-2B on port `:9194`. It reads a state and
 returns probabilities for a set of questions. It is not a chat model: output
-tokens are always zero, and a request takes about 0.1 s for text or 0.2 s when
-an image is attached. Use it for routing, triage, labels and scores when a full
-chat model is more than you need.
+tokens are always zero, and a request takes about 0.1 s for text, 0.2 s when an
+image is attached, or 0.85 s for a short video. Use it for routing, triage,
+labels and scores when a full chat model is more than you need.
 
 ## Quick start
 
@@ -74,8 +74,9 @@ A `noul` question returns `P(true)`. In a test, a calm thank-you message scored
 
 ## State
 
-The state can be text, a JSON object, or a messages array with images. An object
-is serialized as JSON for the model.
+The state can be text, a JSON object, or a messages array with images. It can be
+`null` when a video is the whole state. An object is serialized as JSON for the
+model.
 
 ```json
 {"ticket": "I was charged twice.", "plan": "pro"}
@@ -114,8 +115,24 @@ state file with this shape:
 }
 ```
 
-The endpoint rejects a top-level `videos` field. Image input works because the
-service starts the model with its vision projector.
+Image input works because the service starts the model with its vision
+projector.
+
+## Video
+
+Send a video with the top-level `files` field, as a data URL. The client reads
+the file, base64-encodes it and adds it to `files`. Use `files`, not `videos`.
+
+```bash
+./scripts/decide_client.py \
+  --state "A child is reading." \
+  --video reading.mp4 \
+  --questions '{"activity":{"type":"choice","instructions":"What is the child doing?","criteria":{"reading":"Reading a book","eating":"Eating","sleeping":"Sleeping"}}}'
+```
+
+The state is optional when the video is the whole state. Video decoding calls
+`ffmpeg`, which the llama.cpp image installs. The frames are tokenized like
+images, so keep clips short and ask only the questions you need.
 
 ## Recommended use
 
@@ -126,9 +143,12 @@ Use `noul` for binary decisions, `choice` for unordered labels, and `score` for
 ordered levels. Give descriptions to labels that could be confused, and keep
 score questions to 10 levels or fewer.
 
-The service has a 32,768 token context. Keep the state compact, send only the
-fields the questions need, and avoid dumping whole documents when a summary will
-do.
+The service runs with a 32K token context and a matching batch. The model
+supports 128K and stays reliable to about 64K, but a larger batch reserves a
+quadratic attention mask that does not fit next to the chat model on the Spark.
+A decision reads the whole state in one batch, so the request must fit in that
+window. Keep the state compact, send only the fields the questions need, and
+avoid dumping whole documents when a summary will do.
 
 Probabilities can vary slightly between identical runs. In a repeated test the
 top choice stayed the same but moved by a few tenths of a percent. Set thresholds
@@ -140,6 +160,7 @@ Measured timings on the Spark:
 |---|---|---|
 | Text with three questions | 0.09 to 0.11 s | 147 to 165 |
 | Image with one question | 0.17 to 0.24 s | 344 to 349 |
+| Video with two questions | 0.85 s | 2,349 |
 
 ## Troubleshooting
 
@@ -157,6 +178,8 @@ Measured timings on the Spark:
   descriptions or more context.
 - Image requests fail: this stack starts the model with `--mmproj`. Check the
   service logs if the projector is missing.
+- Video requests fail: `ffmpeg` must be on the server's `PATH`; the shipped
+  image installs it. Check the service logs if decoding fails.
 
 The service definition lives in `docker-compose.yaml`. General stack setup is
 covered in the [README](../README.md).
