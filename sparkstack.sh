@@ -325,13 +325,16 @@ wait_healthy() { # service timeout_s — wait for compose healthcheck
   return 1
 }
 
-# d1-decide: health + a real decision (warms the systemone route)
+# d1-decide: health + text and video decisions (warms the systemone route)
 check_d1-decide() {
-  local port reply
+  local port reply video_b64
   port="$(svc_port d1-decide)" && curl -fsS -m 10 "http://localhost:$port/health" >/dev/null \
  && reply="$(post_json "$port" /v1/systemone '{"state":"warmup","questions":{"ready":{"type":"noul","instructions":"Is the service ready?"}}}')" \
  && echo "$reply" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "answers" in d' \
- && echo "    d1-decide: /health ok, systemone replied"
+ && video_b64="$(docker compose exec -T d1-decide sh -c 'ffmpeg -loglevel error -f lavfi -i testsrc=size=64x64:rate=4 -t 1 -pix_fmt yuv420p -y /tmp/decide-test.mp4 && base64 -w0 /tmp/decide-test.mp4 && rm -f /tmp/decide-test.mp4')" \
+ && reply="$(post_json "$port" /v1/systemone "{\"state\":null,\"files\":[\"data:video/mp4;base64,${video_b64}\"],\"questions\":{\"motion\":{\"type\":\"noul\",\"instructions\":\"Does the clip show motion?\"}}}")" \
+ && echo "$reply" | python3 -c 'import json,sys; p=json.load(sys.stdin)["answers"]["motion"]["noul"]; assert 0.0 <= p <= 1.0' \
+ && echo "    d1-decide: /health ok, systemone text + video replied"
 }
 
 # embeddings: health + a real embedding (warms the multimodal text path)
