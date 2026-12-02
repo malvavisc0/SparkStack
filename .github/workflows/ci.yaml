@@ -1,7 +1,7 @@
 # SparkStack lint/validate CI. Mirrors the local commands:
 #   uvx ruff check --line-length 90 .
 #   docker compose config -q
-#   bash -n sparkstack.sh scripts/watchdog.sh
+#   bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh
 name: ci
 
 on:
@@ -22,4 +22,4 @@ jobs:
         env:
           HF_TOKEN: ci-placeholder
           LLM_API_KEY: ci-placeholder
-      - run: bash -n sparkstack.sh scripts/watchdog.sh
+      - run: bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh

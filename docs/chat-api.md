@@ -1,17 +1,16 @@
 # Chat and vision
 
-The `llm-coder390` service runs coder390, a Qwen3.8-27B post-train, on port
-`:9193`. SGLang serves the NVFP4 W4A16 tier with the bundled DFlash2 draft. The
-API is OpenAI-compatible, accepts text and images, supports tool calling, and
-returns reasoning separately from the answer.
+The `llm` service runs **Qwen3.8-Flash-Next** (125B MoE, 6B active per token) on
+port `:9193`, served by **Strata on the host** — the engine talks to the GB10
+driver directly, so this is not a compose container. Weights are the NVFP4 GPTQ
+pack; MTP speculative decoding is on. The API is OpenAI-compatible (and
+Anthropic-compatible at `/v1/messages`), accepts text and images, supports tool
+calling, and returns reasoning separately from the answer.
 
-The model card recommends temperature 0.6, top_p 0.95 and top_k 20. The
-service uses the full 262K context window (262,144 tokens) and allows two
-concurrent requests, leaving memory for the image, speech and utility services.
-Thinking is enabled by default. On the Spark, a short answer with thinking off
-takes about 0.25 s; coding answers run at about 45–65 tokens/s. Prefill runs at
-about 1,100 tokens/s, so a 128K prompt takes roughly 2.5 minutes before the
-first token.
+The service runs the full 262K context window (262,144 tokens). Thinking is
+enabled by default. On the Spark: coding answers decode at about 47–73
+tokens/s, and prefill runs at about 2,200 tokens/s — a 128K prompt reads in
+under a minute, a full 262K prompt in about 2.
 
 ## Quick start
 
@@ -39,7 +38,7 @@ curl http://spark:9193/v1/chat/completions \
   -H "Authorization: Bearer $LLM_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "coder390",
+    "model": "qwen3.8-flash-next-nvfp4",
     "messages": [{"role": "user", "content": "Explain unified memory in one sentence."}],
     "temperature": 0.6,
     "top_p": 0.95,
@@ -55,33 +54,39 @@ not.
 
 ## Thinking controls
 
-The model card sets thinking with `chat_template_kwargs`:
+Thinking is controlled with `chat_template_kwargs`:
 
 | Mode | Value | Use it for |
 |---|---|---|
-| Default | omit | Best answer quality. |
+| Default | omit | Maximum effort — the template defaults to `xhigh`. |
+| Explicit max | `{"reasoning_effort": "max"}` | Same as default (`high`/`xhigh`/`max` are all the top level). |
 | Fast | `{"enable_thinking": false}` | Extraction, routing, tests, short answers. |
+| Tuned | `{"reasoning_effort": "low"}` or `"medium"` | Shorter thinking traces; not fully off. |
 
-The coder390 template exposes the on/off toggle; there is no medium-effort
-setting on this serving path.
+`enable_thinking: false` is a real off switch (verified: 0 reasoning tokens).
+Reasoning effort defaults to maximum (`xhigh`) — a request that sets nothing
+gets the deepest thinking the model does.
 
 Reasoning tokens share the `max_tokens` budget. A 512 token budget can fill with
 reasoning and leave `content` empty, with `finish_reason: "length"`. Use 8,192
 tokens for reasoning work. If a response ends with `length` and no content,
 raise the budget or pass `--no-thinking`.
 
-Measured on the Spark:
+Measured on the Spark (Strata, NVFP4 GPTQ pack, MTP drafting):
 
 | Request | Time | Output |
 |---|---|---|
-| Short answer, thinking off | 0.25 s | 2 tokens |
-| Python code answer, thinking off | 1.86–2.01 s | 99–123 tokens, 53–61 tokens/s |
-| Bat-and-ball reasoning, thinking on | 1.23 s | 36 tokens, 107 reasoning characters |
-| Tool call, thinking off | 0.93 s | 26 tokens |
-| Image question, thinking off | 1.93 s | 32 tokens |
+| Short answer, thinking off | ~0.2 s TTFT | answer immediate |
+| Python code answer, thinking on | 5.5–6.5 s | ~256 tokens, 47–73 tokens/s |
+| Serial benchmark (strata bench) | p95 TTFT 0.09 s | 50.9 tokens/s |
+| Mixed benchmark (4 requests) | p95 latency 5.6 s | 45.6 tokens/s |
+| Prefill, 36K-token prompt | 16 s | ~2,200 tokens/s |
+| Prefill, 132K-token prompt | 58 s | ~2,280 tokens/s |
+| Image question (2×2 PNG) | ~2 s | correct, vision path verified |
 
 The streaming rate is the completion rate including the prompt and first token,
-so it is a lower bound.
+so it is a lower bound. Repeated prompts hit the conversation cache (24 GiB
+parking) and return in well under a second.
 
 ## Streaming
 
@@ -159,7 +164,7 @@ HTTP 401.
 
 | Setting | Default | Notes |
 |---|---|---|
-| `model` | `coder390` | Only one chat model is served. |
+| `model` | `qwen3.8-flash-next-nvfp4` | Only one chat model is served; any name is accepted and mapped to it. |
 | `api_key` | `$LLM_API_KEY` | Bearer token; required. |
 | `temperature` | 0.6 | Recommended by the model card. Use 0 for repeatable tests. |
 | `top_p` | 0.95 | Recommended by the model card. |
@@ -176,14 +181,16 @@ HTTP 401.
   `.env`.
 - `content` is empty and `finish_reason` is `length`: reasoning used the whole
   budget. Raise `max_tokens` or disable thinking.
-- Connection refused: start the LLM profile with `./sparkstack.sh up llm`. The
-  first SGLang load takes several minutes while it captures CUDA graphs.
+- Connection refused: start the chat service with `./sparkstack.sh up llm`. The
+  first Strata load takes about 2 minutes while it fills the GPU expert cache.
 - A tool call never appears: the model may answer directly. Make the tool
   description explicit and keep `tool_choice` at `auto` or `required`.
 - Images fail: send PNG or JPEG data URLs. The client sets the MIME type from
   the file extension.
 - Long prompts: the prompt, history, images and answer share the 262K window.
-  Prefill is the cost, not memory: budget roughly 1,100 tokens/s.
+  Prefill runs at roughly 2,200 tokens/s (128K in under a minute). Prompts
+  larger than the window are rejected with HTTP 400, never truncated.
 
-The service definition lives in `docker-compose.yaml`. General stack setup is
-covered in the [README](../README.md).
+The service is the host-side Strata profile `sparkstack` (managed by
+`./sparkstack.sh`; install with `scripts/strata-install.sh`). General stack
+setup is covered in the [README](../README.md).

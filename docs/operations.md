@@ -9,7 +9,7 @@ that were already running.
 | Command | What it does |
 |---|---|
 | `./sparkstack.sh install` | first-time setup: models, images, start, endpoint map |
-| `./sparkstack.sh up [profiles]` | start services (default: the whole stack) |
+| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status) |
 | `./sparkstack.sh down` | stop the stack |
 | `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
 | `./sparkstack.sh status` | what's running |
@@ -21,19 +21,19 @@ that were already running.
 
 ## Profiles
 
-All profiles run at once: `audio`, `utility`, `status` (small, always-on) plus
-`llm` and `vision`. The memory budget covers both heavy profiles
-simultaneously. A `tools` profile (on-demand, never in `up`/`down`) provides a
+The ship set is `llm` (Strata chat on the host), `utility` and `status`; `vision`
+and `audio` are cold profiles started on demand. The memory budget covers the
+ship set. A `tools` profile (on-demand, never in `up`/`down`) provides a
 one-shot container with the HF CLI for manual downloads:
 
 ```bash
 docker compose --profile tools run --rm tools hf download <repo> --local-dir /models/<name>
 ```
 
-`up` starts everything by default; pass profile names to start a subset:
+`up` starts the ship set by default; pass profile names to start a subset:
 
 ```bash
-./sparkstack.sh up              # the whole stack
+./sparkstack.sh up              # chat + utility + status (vision/audio are cold)
 ./sparkstack.sh up llm vision   # individual profiles
 ```
 
@@ -41,27 +41,26 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 
 - The first `up audio` is slow: WhisperX downloads its model, then later starts
   are instant.
-- The first `up llm` takes ~2–3 minutes. SGLang loads ~22 GB of weights plus the
-  DFlash2 draft and captures decode CUDA graphs. Prefill graphs are disabled on
-  purpose because they add ~3 minutes to every boot for no measurable gain at
-  this concurrency.
+- The first `up llm` takes ~2 minutes. Strata fills the GPU expert cache
+  (~52 GiB) from the mmap'd model files; later starts are much faster. The chat
+  service is a host process (Strata profile `sparkstack`), not a container:
+  `strata runtime status --profile sparkstack` inspects it.
 - Do not cold-boot two heavy services at once. Concurrent cold loads (for
   example TTS restarting while the chat model loads) can wedge GB10's unified
   memory. Run `up`, then `test`, in that order.
-- Long prompts are prefill-bound at ~1,100 tok/s. A 128K prompt takes about 2.5
-  minutes before the first token; a full 262K prompt about 4 minutes. Decode
-  speed is unaffected.
-- The SGLang cache lives in `data/sglang-cache`, so FlashInfer autotune results
-  and compiled kernels survive restarts. Deleting that folder forces a re-tune.
-- SGLang is pinned by image tag, not by a nightly digest. The model needs the
-  DFlash2 and quantized-head support in the `dev-qwen38-27b-dflash2` build. Test
-  a new tag before switching it in `docker-compose.yaml`.
+- Long prompts prefill at ~2,200 tok/s: a 128K prompt reads in under a minute,
+  a full 262K in about 2. Repeated prompts hit the conversation cache and
+  return in well under a second.
+- The Strata terminal, engine and model are pinned by `STRATA_REF` in `.env`
+  (release tag or `latest`); `scripts/strata-install.sh` installs or updates
+  them. Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
 
 ## Watchdog
 
-On unified memory an overrun does not error, it freezes the machine. At idle the
-stack leaves about 12 GB available; if available memory drops below 3 GiB the
-watchdog stops `vision` first, then `llm`, leaving the small services alone.
+On unified memory an overrun does not error, it freezes the machine. The chat
+model is the memory anchor (~75 GB resident); if available memory drops below
+3 GiB the watchdog sheds `vision` first, then `audio`, and stops the chat model
+last — the small services (utility, status) are left alone.
 
 One-time setup:
 
@@ -78,15 +77,19 @@ The log is written to `data/watchdog.log`.
 - **TTS returns 503** — the model is still loading; watch the status card turn
   green.
 - **A status card is red** — the service is down, or its profile is not started
-  (expected for `llm`/`vision` unless you started them).
+  (expected for `vision`/`audio` unless you started them).
 - **First request is slow on every service** — lazy initialization (CUDA graphs,
   JIT kernels, model load) is paid once. `./sparkstack.sh test` absorbs those so
   real traffic starts warm.
 - **Machine feels starved during a 4K image run** — the watchdog stops `vision`
   automatically below 3 GiB available; check `data/watchdog.log`.
-- **SGLang fails after changing the image tag** — the model requires the
-  DFlash2 and quantized-head support in the `dev-qwen38-27b-dflash2` build.
-  Revert the tag and test changes deliberately.
+- **Chat service will not start** — Strata must be installed first
+  (`scripts/strata-install.sh`, pinned by `STRATA_REF`); `strata runtime status
+  --profile sparkstack` shows the owned instance. A prompt larger than the
+  262K window is rejected with HTTP 400 by design.
+- **`download llm` exits 7** — the Strata engine update was skipped because chat
+  is loaded. Stop it with `strata runtime stop --profile sparkstack`, then
+  re-run; the installer refuses to pair a new model with the old engine.
 - **WhisperX speaker labels fail** — accept the gated
   [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
   terms with the HF account behind `HF_TOKEN`.

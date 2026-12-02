@@ -6,22 +6,39 @@
 #
 # Driven by watchdog.timer (~30s). Each run:
 #   - read MemAvailable from /proc/meminfo
-#   - if below the threshold, stop image generation first (vision, bursty and
-#     restartable); if the next run is still below threshold, stop the big model (llm)
-#   - the always-on services (audio, utility, status) are never touched
+#   - if below the threshold, shed in product order: vision (bursty, biggest
+#     non-chat profile) first, then audio, then the chat model as a last resort.
+#     The chat service is the product — it dies last, only when the host would
+#     otherwise thrash. Utility and status are never touched.
 #   - append every action to ./data/watchdog.log
 #
-# The whole stack is budgeted to coexist (~112 GiB total), so this only fires when
-# something outside the plan is eating memory (a 4K image run at an unusual
-# resolution, a client flooding a context, host-side experiments).
+# The chat model (Strata / Flash-Next, ~77 GiB resident) is the memory anchor;
+# vision/audio are cold profiles that clients start on demand. This only fires
+# when something outside the plan is eating memory.
 set -euo pipefail
 
 COMPOSE_DIR="${SPARKSTACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+# Systemd runs this as root, but Strata and Docker belong to the stack owner.
+# Re-exec as that user so $HOME/.local/bin/strata and the runtime state match.
+if [ "$(id -u)" -eq 0 ]; then
+  owner="$(stat -c %U "$COMPOSE_DIR")"
+  if [ "$owner" != "root" ]; then
+    self="$(readlink -f "$0")"
+    home="$(getent passwd "$owner" | cut -d: -f6)"
+    envs=(HOME="$home" SPARKSTACK_DIR="$COMPOSE_DIR")
+    [ -n "${STRATA_BIN:-}" ] && envs+=(STRATA_BIN="$STRATA_BIN")
+    [ -n "${SPARKSTACK_MIN_MB:-}" ] && envs+=(SPARKSTACK_MIN_MB="$SPARKSTACK_MIN_MB")
+    exec runuser -u "$owner" -- env "${envs[@]}" /bin/bash "$self" "$@"
+  fi
+fi
 cd "$COMPOSE_DIR"
+. "$COMPOSE_DIR/scripts/compose-profiles.sh"
 
 THRESHOLD_MB="${SPARKSTACK_MIN_MB:-3072}"   # 3 GiB
 LOG="$COMPOSE_DIR/data/watchdog.log"
 mkdir -p "$(dirname "$LOG")"
+
+STRATA_BIN="${STRATA_BIN:-$HOME/.local/bin/strata}"
 
 # The compose file fail-fasts on a missing HF_TOKEN (${HF_TOKEN:?}); the watchdog must
 # still be able to stop services when .env is absent or incomplete, so provide a dummy.
@@ -36,14 +53,19 @@ if [ "$avail_mb" -ge "$THRESHOLD_MB" ]; then
   exit 0
 fi
 
-running() { docker compose --profile "$1" ps --status running -q 2>/dev/null | grep -q .; }
-
-if running vision; then
+if profile_running vision; then
   echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> docker compose --profile vision stop" >>"$LOG"
   docker compose --profile vision stop
-elif running llm; then
-  echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> docker compose --profile llm stop" >>"$LOG"
-  docker compose --profile llm stop
+elif profile_running audio; then
+  echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> docker compose --profile audio stop" >>"$LOG"
+  docker compose --profile audio stop
+elif curl -fsS -m 3 http://localhost:9193/health >/dev/null 2>&1; then
+  # Last resort: the chat model. Stopping this is better than an OOM kill.
+  echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> strata runtime stop (chat shed last)" >>"$LOG"
+  "$STRATA_BIN" runtime stop --profile sparkstack >>"$LOG" 2>&1 || {
+    echo "$ts strata runtime stop failed via $STRATA_BIN" >>"$LOG"
+    exit 1
+  }
 else
   echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -- no heavy profile running" >>"$LOG"
 fi

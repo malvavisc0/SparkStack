@@ -35,46 +35,8 @@ x-llama-service: &llama-service
   <<: *gpu
 
 services:
-  llm-coder390:
-    profiles: ["llm"]
-    # SGLang serves the coder390 NVFP4 W4A16 tier with its bundled DFlash2
-    # draft. Model files are local; the cache volume avoids re-running
-    # FlashInfer autotune on every start.
-    image: lmsysorg/sglang:dev-qwen38-27b-dflash2
-    command: >
-      python3 -m sglang.launch_server
-      --model-path /models/coder390-nvfp4/NVFP4/W4A16
-      --speculative-algorithm DFLASH
-      --speculative-draft-model-path /models/coder390-nvfp4/NVFP4/W4A16/DFlash2-FP8
-      --speculative-num-draft-tokens 8
-      --context-length 262144
-      --mem-fraction-static 0.72
-      --max-running-requests 2
-      --reasoning-parser qwen3
-      --tool-call-parser qwen3_coder
-      --served-model-name coder390
-      --api-key "${LLM_API_KEY:?set LLM_API_KEY in .env}"
-      --host 0.0.0.0
-      --port 8888
-      --enable-metrics
-      --disable-prefill-cuda-graph
-    ports: ["9193:8888"]
-    volumes:
-      - "./models:/models:ro"
-      - "./data/sglang-cache:/root/.cache/sglang"
-    networks: [sparkstack]
-    ipc: host          # shares the host /dev/shm; shm_size would be ignored
-    environment:
-      HF_HUB_OFFLINE: "1"
-    healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8888/health')"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 900s
-    restart: unless-stopped
-    <<: *gpu
-
+  # Chat + vision is NOT a container: Strata serves Qwen3.8-Flash-Next on the
+  # host at :9193 (profile `llm` in sparkstack.sh; install: scripts/strata-install.sh).
   d1-decide:
     profiles: ["utility"]
     <<: *llama-service
@@ -206,11 +168,13 @@ services:
 
   status:
     # no shell in the gatus image → no CMD healthcheck; the dashboard's own cards
-    # show every service's health, so gatus-health-via-gatus would be circular
+    # show every service's health, so gatus-health-via-gatus would be circular.
+    # The chat card reaches Strata on the host via host-gateway.
     image: twinproduction/gatus:v5.38.0
     profiles: ["status"]
     labels: ["sparkstack=true"]   # visible in dozzle (see x-gpu note)
     networks: [sparkstack]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["9190:8080"]
     volumes: ["./config/gatus/config.yaml:/config/config.yaml:ro"]
     restart: unless-stopped
@@ -243,9 +207,12 @@ services:
     labels: ["sparkstack=true"]
     image: prom/prometheus:v3.16.0
     networks: [sparkstack]
+    # Strata runs on the host (not a container); host-gateway reaches its :9193.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["9199:9090"]
     volumes:
       - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./data/prometheus/strata_token:/etc/prometheus/strata_token:ro
       - prometheus_data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml

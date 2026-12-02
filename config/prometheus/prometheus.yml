@@ -11,11 +11,16 @@ scrape_configs:
     static_configs:
       - targets: ["node-exporter:9100"]
 
-  - job_name: sglang
-    # /metrics is exempt from the chat endpoint's --api-key (verified), so no
-    # credentials are needed here.
+  - job_name: strata
+    # The Strata chat server (host process, profile `llm`) guards /metrics with
+    # the same LLM_API_KEY as the chat endpoint; ./sparkstack.sh up writes the
+    # token file this references (data/ is gitignored).
+    authorization:
+      credentials_file: /etc/prometheus/strata_token
+    metrics_path: /metrics/prometheus
     static_configs:
-      - targets: ["llm-coder390:8888"]
+      - targets: ["host.docker.internal:9193"]
+        labels: { service: llm-strata }
 
   - job_name: llama-embeddings
     static_configs:

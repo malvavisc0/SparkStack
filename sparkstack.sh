@@ -7,11 +7,11 @@
 #   ./sparkstack.sh install          # first-time setup: .env, layout, models, build, up
 #   ./sparkstack.sh update           # pull fresh base images, rebuild, recreate running profiles
 #   ./sparkstack.sh prepare          # create the folder layout (all inside this repo)
-#   ./sparkstack.sh download [group] # fetch models via uvx (all|llm|image|utility|audio)
+#   ./sparkstack.sh download [group] # fetch models via uvx (all|llm|image|utility|audio); llm = Strata chat via scripts/strata-install.sh
 #   ./sparkstack.sh source           # OPTIONAL: clone llama.cpp + sd.cpp into ./vendor for pinning
 #   ./sparkstack.sh build            # docker compose build
 #   ./sparkstack.sh server          # print the LAN IP + every endpoint, ready to paste
-#   ./sparkstack.sh up [profiles...] # start (default: the whole stack)
+#   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status; vision/audio are cold)
 #   ./sparkstack.sh down             # stop everything
 #   ./sparkstack.sh status           # docker compose ps
 #   ./sparkstack.sh logs <service>   # follow logs for a service
@@ -20,6 +20,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
+. "$ROOT/scripts/compose-profiles.sh"
 
 ENV_FILE="$ROOT/.env"
 MODELS_DIR="$ROOT/models"
@@ -30,9 +31,10 @@ SD_URL="https://github.com/leejet/stable-diffusion.cpp"
 
 # Every profile that has buildable services (so `build` covers them all).
 BUILD_PROFILES=(vision utility tools audio)
-# Default for bare `up`: the whole stack. The ~22 GB coder390 build fits in the
-# unified pool alongside image generation, so everything coexists now.
-DEFAULT_UP_PROFILES=(audio utility status llm vision)
+# Chat (Strata/Flash-Next), utility and status are the ship set. vision and
+# audio are cold profiles — start them on demand (`./sparkstack.sh up vision
+# audio`): Flash-Next's 77 GiB expert cache leaves no room for them resident.
+DEFAULT_UP_PROFILES=(llm utility status)
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarn:\033[0m %s\n' "$*"; }
@@ -114,11 +116,11 @@ fetch_source() {
 # by WhisperX on its first run. config/tts/ (server script + voices) is committed.
 prepare_layout() {
   log "creating folder layout"
-  mkdir -p "$ROOT/models/coder390-nvfp4" "$ROOT/models/d1-2B" \
+  mkdir -p "$ROOT/models/strata" "$ROOT/models/d1-2B" \
             "$ROOT/models/embeddinggemma-2" "$ROOT/models/flux3" \
             "$ROOT/models/flux3/loras" "$ROOT/models/flux3/upscalers" \
             "$ROOT/models/reranker" "$ROOT/models/tts" \
-            "$ROOT/data" "$ROOT/data/node-exporter/textfile" \
+            "$ROOT/data" "$ROOT/data/node-exporter/textfile" "$ROOT/data/prometheus" \
             "$ROOT/config/tts" "$ROOT/config/sd"
   log "layout ready — models/ data/ are git-ignored"
 }
@@ -138,10 +140,10 @@ download_models() { # group: all|llm|image|utility|audio
 
   case "$group" in
     all|llm)
-      # coder390 NVFP4 W4A16 tier (text + vision + MTP) and its DFlash2 draft;
-      # 'NVFP4/W4A16/*' already covers the DFlash2-FP8 subdir (fnmatch * crosses /).
-      dl nerkyor/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2 \
-         "$MODELS_DIR/coder390-nvfp4" --include 'NVFP4/W4A16/*' ;;
+      # Chat + vision: Qwen3.8-Flash-Next on Strata (host service, :9193).
+      # Installs the terminal, the GB10 engine and the model weights.
+      log "chat model (Strata / Flash-Next) via scripts/strata-install.sh"
+      "$ROOT/scripts/strata-install.sh" ;;
   esac
   case "$group" in
     all|utility)
@@ -173,9 +175,9 @@ verify_models() { # group
   case "$group" in
     all|llm)
       files+=(
-        coder390-nvfp4/NVFP4/W4A16/config.json
-        coder390-nvfp4/NVFP4/W4A16/model.safetensors.index.json
-        coder390-nvfp4/NVFP4/W4A16/DFlash2-FP8/model.safetensors
+        strata/models/Maximilian228--Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata/pack/experts.bin
+        strata/models/Maximilian228--Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata/pack/dense.bin
+        strata/models/mmproj-Qwen3.8-Flash-Next-BF16.gguf
       ) ;;
   esac
   case "$group" in
@@ -240,9 +242,86 @@ Point your services and agents at these endpoints:
 EOF
 }
 
-# ───────────────────────────── compose ─────────────────────────────
-profile_running() { docker compose --profile "$1" ps --status running -q 2>/dev/null | grep -q .; }
+# ───────────────────────────── strata (host chat) ─────────────────────────────
+# Chat + vision (Qwen3.8-Flash-Next) runs on the HOST via Strata (installed by
+# scripts/strata-install.sh, pinned by STRATA_REF): the engine talks to the
+# driver directly, so compose cannot own it. Profile `llm` means this service.
+STRATA_BIN="${STRATA_BIN:-$HOME/.local/bin/strata}"
+STRATA_PROFILE="sparkstack"
 
+strata_running() {
+  [ "$(curl -fsS -m 5 http://localhost:9193/health 2>/dev/null \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null)" = "ok" ]
+}
+
+# The prometheus compose service bind-mounts this file; if it is missing when
+# compose starts, Docker creates a DIRECTORY in its place and the scrape breaks.
+# The file stays 644 for the container's `nobody` user; the private directory
+# keeps other host accounts from reading the bearer token.
+strata_write_token() {
+  load_env
+  [ -d data/prometheus/strata_token ] && rm -rf data/prometheus/strata_token
+  mkdir -p data/prometheus
+  chmod 700 data/prometheus
+  printf '%s' "${LLM_API_KEY:-}" > data/prometheus/strata_token
+  chmod 644 data/prometheus/strata_token
+}
+
+# Locate the run config Strata actually installed: the install root can move
+# with STRATA_INSTALL_DIR/XDG, so do not assume the default folder.
+strata_run_config() {
+  "$STRATA_BIN" models list --output json 2>/dev/null | python3 -c '
+import json, sys
+for model in json.load(sys.stdin).get("models", []):
+    path = model.get("source_config", "")
+    if path.rsplit("/", 1)[-1] == "strata-nvfp4-nvfp4.json":
+        print(path)
+        break
+' 2>/dev/null
+}
+
+# The serving profile is local state (like any Strata install); recreate it on
+# a fresh machine. The run config is written by scripts/strata-install.sh.
+strata_ensure_profile() {
+  if ! "$STRATA_BIN" profile list 2>/dev/null | grep -q '^sparkstack'; then
+    local cfg
+    cfg="$(strata_run_config || true)"
+    [ -n "$cfg" ] || cfg="$HOME/.local/share/strata/install/strata-nvfp4-nvfp4.json"
+    [ -f "$cfg" ] || die "strata run config missing — run: ./scripts/strata-install.sh"
+    log "strata: creating serving profile 'sparkstack'"
+    "$STRATA_BIN" profile create sparkstack --from-config "$cfg"
+    "$STRATA_BIN" profile set sparkstack port=9193 host=0.0.0.0 --quiet || true
+  fi
+}
+
+strata_up() {
+  load_env
+  [ -x "$STRATA_BIN" ] || die "strata is not installed — run: ./scripts/strata-install.sh"
+  strata_write_token
+  if strata_running; then log "strata: already serving on :9193"; return 0; fi
+  strata_ensure_profile
+  [ -n "${LLM_API_KEY:-}" ] || die "LLM_API_KEY is not set — set it in .env before starting chat"
+  log "strata: starting profile '$STRATA_PROFILE' on :9193 (first load ~2 min)"
+  STRATA_API_KEY="$LLM_API_KEY" "$STRATA_BIN" runtime start --profile "$STRATA_PROFILE" --wait 300
+}
+
+strata_down() {
+  [ -x "$STRATA_BIN" ] || return 0
+  if "$STRATA_BIN" runtime status --profile "$STRATA_PROFILE" >/dev/null 2>&1; then
+    log "strata: stopping"
+    "$STRATA_BIN" runtime stop --profile "$STRATA_PROFILE" || true
+  fi
+}
+
+strata_status() {
+  if [ -x "$STRATA_BIN" ]; then
+    "$STRATA_BIN" runtime status --profile "$STRATA_PROFILE" 2>/dev/null | tail -2 || true
+  else
+    echo "strata: not installed (./scripts/strata-install.sh)"
+  fi
+}
+
+# ───────────────────────────── compose ─────────────────────────────
 build() {
   ensure_docker
   local args=(); for p in "${BUILD_PROFILES[@]}"; do args+=(--profile "$p"); done
@@ -251,15 +330,57 @@ build() {
   docker compose "${args[@]}" build --pull
 }
 
+remove_retired_chat_container() {
+  local ids
+  ids="$(docker ps -aq \
+    --filter 'label=com.docker.compose.project=sparkstack' \
+    --filter 'label=com.docker.compose.service=llm-coder390' 2>/dev/null || true)"
+  [ -n "$ids" ] || return 0
+  log "strata: removing retired llm-coder390 container"
+  # shellcheck disable=SC2086
+  docker rm -f $ids >/dev/null
+}
+
 up() {
   ensure_docker
   local profiles=("$@")
   [ ${#profiles[@]} -eq 0 ] && profiles=("${DEFAULT_UP_PROFILES[@]}")
-  local args=(); for p in "${profiles[@]}"; do args+=(--profile "$p"); done
-  # --remove-orphans: cleans up containers left by renamed/removed services
-  # (e.g. the old llm-nemotron after the coder390 switch)
-  log "docker compose ${args[*]} up -d --remove-orphans"
-  docker compose "${args[@]}" up -d --remove-orphans
+  local want_llm=0 p
+  local compose_profiles=()
+  for p in "${profiles[@]}"; do
+    if [ "$p" = "llm" ]; then
+      want_llm=1
+    else
+      compose_profiles+=("$p")
+    fi
+  done
+  # Before compose: the prometheus service bind-mounts the token file, and a
+  # keyless first start must not leave Docker to create a directory there.
+  strata_write_token
+  # Validate the host chat before starting any compose service, so a missing
+  # Strata install or key cannot leave the stack half-started.
+  if [ "$want_llm" = 1 ]; then
+    [ -x "$STRATA_BIN" ] || die "strata is not installed — run: ./scripts/strata-install.sh"
+    [ -n "${LLM_API_KEY:-}" ] || die "LLM_API_KEY is not set — set it in .env before starting chat"
+    strata_ensure_profile
+  fi
+  # `llm` is the host Strata process, not a compose service. Passing it alone to
+  # compose makes Compose exit with "no service selected" before Strata starts.
+  if [ ${#compose_profiles[@]} -gt 0 ]; then
+    local args=(); for p in "${compose_profiles[@]}"; do args+=(--profile "$p"); done
+    # --remove-orphans: cleans up containers left by renamed/removed services
+    # (e.g. the retired llm-coder390 container)
+    log "docker compose ${args[*]} up -d --remove-orphans"
+    docker compose "${args[@]}" up -d --remove-orphans
+  else
+    log "no compose services selected; starting Strata only"
+  fi
+  if [ "$want_llm" = 1 ]; then
+    # `up llm` skips the compose call, so clean up the retired chat container
+    # explicitly before Strata tries to bind :9193.
+    remove_retired_chat_container
+    strata_up
+  fi
 }
 
 # Every profile, so `down` actually stops everything (bare `docker compose
@@ -268,11 +389,12 @@ DOWN_PROFILES=(audio utility status llm vision tools)
 
 down() {
   ensure_docker
+  strata_down
   local args=(); for p in "${DOWN_PROFILES[@]}"; do args+=(--profile "$p"); done
   log "docker compose ${args[*]} down --remove-orphans"
   docker compose "${args[@]}" down --remove-orphans
 }
-ps()      { ensure_docker; docker compose ps; }
+ps()      { ensure_docker; docker compose ps; strata_status; }
 logs()    { ensure_docker; [ $# -ge 1 ] || die "usage: ./sparkstack.sh logs <service>"; docker compose logs -f "$@"; }
 
 # ───────────────────────────── tests ─────────────────────────────
@@ -291,10 +413,16 @@ post_json() { # port path json -> prints response body
 test_service() { # name  — runs one check; records failure
   local name="$1"
   case "$name" in
-    d1-decide|embeddings|reranker|llm-coder390|image-flux3|whisper-x|tts-voicedesign|status|prometheus|grafana|gpu-exporter) ;;
-    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-coder390|image-flux3|whisper-x|tts-voicedesign|status|prometheus|grafana|gpu-exporter)" ;;
+    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-voicedesign|status|prometheus|grafana|gpu-exporter) ;;
+    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-voicedesign|status|prometheus|grafana|gpu-exporter)" ;;
   esac
-  if [ "$(compose_ps_status "$name")" != "running" ]; then
+  if [ "$name" = "llm-strata" ]; then
+    if ! strata_running; then
+      warn "llm-strata: not running — skipping (start it with: ./sparkstack.sh up llm)"
+      TEST_SKIPPED=$((TEST_SKIPPED+1))
+      return 0
+    fi
+  elif [ "$(compose_ps_status "$name")" != "running" ]; then
     warn "$name: not running — skipping (start it with: ./sparkstack.sh up)"
     TEST_SKIPPED=$((TEST_SKIPPED+1))
     return 0
@@ -376,13 +504,12 @@ check_gpu-exporter() {
   echo "    gpu-exporter: sample ${age}s old"
 }
 
-# llm-coder390: health (SGLang cold load takes minutes) + a real chat completion
-check_llm-coder390() {
-  local port reply
-  port="$(svc_port llm-coder390 8888)"
-  wait_healthy llm-coder390 900 \
- && reply="$(post_json "$port" /v1/chat/completions '{"model":"coder390","messages":[{"role":"user","content":"Reply with exactly: OK"}],"max_tokens":16,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}')" \
- && echo "    llm-coder390: chat replied: $(echo "$reply" | python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"])')"
+# llm-strata: Strata chat on the host (:9193) — health + a real chat completion
+check_llm-strata() {
+  local reply
+  curl -fsS -m 10 "http://localhost:9193/health" >/dev/null \
+  && reply="$(post_json 9193 /v1/chat/completions '{"model":"qwen3.8-flash-next-nvfp4","messages":[{"role":"user","content":"Reply with exactly: OK"}],"max_tokens":128,"temperature":0}')" \
+  && echo "    llm-strata: chat replied: $(echo "$reply" | python3 -c 'import json,sys; print(((json.load(sys.stdin)["choices"][0]["message"].get("content")) or "").strip()[:40])')"
 }
 
 # image-flux3: a real 512x512 generation (warm ~7s; also warms the diffusion
@@ -425,7 +552,7 @@ cmd_test() {
   ensure_env
   TEST_SKIPPED=0
   local svc
-  for svc in d1-decide embeddings reranker llm-coder390 image-flux3 whisper-x tts-voicedesign status prometheus grafana gpu-exporter; do
+  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x tts-voicedesign status prometheus grafana gpu-exporter; do
     test_service "$svc" || true
   done
   if [ "$TEST_FAILURES" -gt 0 ]; then
@@ -450,13 +577,24 @@ cmd_install() {
 cmd_update() {
   ensure_env
   build
-  # recreate any profiles that are currently running (llm has no build target
-  # but still needs recreation when its compose config or image tag changes)
+  # Recreate only what was actually running. `llm` is host Strata, so ask its
+  # health endpoint rather than the compose profile helper.
   local running=()
-  for p in "${BUILD_PROFILES[@]}" llm status; do
+  local restart_llm=0
+  for p in "${BUILD_PROFILES[@]}" status; do
     if profile_running "$p"; then running+=("$p"); fi
   done
-  [ ${#running[@]} -gt 0 ] && up "${running[@]}" || log "nothing was running; start with: ./sparkstack.sh up"
+  if strata_running; then restart_llm=1; fi
+  if [ ${#running[@]} -gt 0 ]; then up "${running[@]}"; fi
+  if [ "$restart_llm" -eq 1 ]; then
+    # `up llm` is health-gated and would no-op here, so cycle the host process.
+    log "strata: restarting"
+    strata_down
+    strata_up
+  fi
+  if [ ${#running[@]} -eq 0 ] && [ "$restart_llm" -eq 0 ]; then
+    log "nothing was running; start with: ./sparkstack.sh up"
+  fi
 }
 
 usage() {

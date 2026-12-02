@@ -261,7 +261,7 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--upsample-model",
-        default="coder390",
+        default="qwen3.8-flash-next-nvfp4",
         help="model used to expand the prompt",
     )
     parser.add_argument(

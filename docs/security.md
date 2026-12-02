@@ -4,7 +4,10 @@ SparkStack is designed for a trusted private network. Treat every port in the
 919x block as a LAN-only service and do not port-forward it to the internet.
 
 - **Chat (`:9193`)** requires `LLM_API_KEY` from `.env` as a bearer token
-  (`--api-key` on SGLang) and returns HTTP 401 without it.
+  (Strata `--api-key`, enforced on the chat and `/metrics` endpoints) and
+  returns HTTP 401 without it. The same key is stored in
+  `data/prometheus/strata_token` for Prometheus; the `data/prometheus`
+  directory is mode `700` so other host accounts cannot read it.
 - **Everything else is unauthenticated.** Decisions, embeddings, reranking,
   images, speech-to-text and text-to-speech are open to anyone who can reach the
   host.

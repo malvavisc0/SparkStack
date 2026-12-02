@@ -6,9 +6,9 @@
 # deliberate, this is a live dashboard, not an SLA history. To persist, add:
 #   storage: { type: sqlite, path: /data/data.db }  (+ a volume for /data)
 endpoints:
-  - name: coder390
+  - name: llm-strata
     group: apis
-    url: "http://llm-coder390:8888/health"
+    url: "http://host.docker.internal:9193/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]

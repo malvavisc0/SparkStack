@@ -7,7 +7,7 @@ The status profile runs Prometheus, Grafana, node-exporter and a small GPU colle
 | Prometheus | `:9199` | Metrics storage and queries, 30 day retention |
 | Grafana | `:9200` | SparkStack dashboard and ad hoc queries |
 | node-exporter | internal `:9100` | Host CPU, memory, disk and network |
-| SGLang | internal `:8888/metrics` | Chat tokens, queue, latency and KV token usage |
+| Strata (chat) | host `:9193/metrics/prometheus` | Chat tokens, throughput, drafting and cache gauges |
 | llama.cpp | internal `:8080/metrics` | Embedding and reranking throughput and queue |
 | GPU collector | textfile | GPU utilization, power, temperature and SM clock |
 
@@ -21,7 +21,10 @@ Grafana has anonymous viewer access on the LAN. The admin user is `admin`; the p
 
 Open <http://spark:9200> and choose the **SparkStack** dashboard. Prometheus is at <http://spark:9199>.
 
-The dashboard shows GPU utilization, power, temperature and sample age; host CPU and memory; SGLang running and waiting requests; KV token usage; SGLang generated and prompt tokens per second; SGLang p95 end-to-end and inter-token latency; and llama.cpp throughput for embeddings and reranking.
+The dashboard is one glance: a status strip (serving, decode/prefill tok/s,
+requests waiting, RAM available), then three trends — chat throughput, memory
+against the 3 GiB watchdog line, and GPU utilization. Deeper series (MTP draft
+acceptance, conversation cache) stay in Prometheus for ad hoc queries.
 
 ## GPU collector
 
@@ -40,19 +43,24 @@ These fields work and are collected:
 
 These do not work on GB10 in the usual way:
 
-- Framebuffer used and free: there is no separate framebuffer. Use host memory and the SGLang token usage metric instead.
+- Framebuffer used and free: there is no separate framebuffer. Use host memory and the Strata cache gauges instead.
 - DCGM profiling metrics: the profiling module is not loaded on this hardware.
 - Memory copy utilization: the copy engine metric reads zero.
 
-The SGLang `sglang:token_usage` metric (ratio of KV tokens in use, 0–1) is the useful signal for chat memory pressure. Host memory is available from node-exporter. SGLang's `/metrics` is exempt from the chat endpoint's API key, so Prometheus scrapes it without credentials.
+Chat memory pressure is visible in the Strata conversation-cache gauges
+(`strata:conversation_cache_*`) and `llamacpp:requests_deferred`. Host memory is
+available from node-exporter. Strata's `/metrics` requires the chat API key;
+Prometheus reads it from `data/prometheus/strata_token`, written by
+`./sparkstack.sh up` or `install`. The parent directory is mode `700`; the file
+stays `644` so the container's `nobody` user can read it.
 
 ## Useful queries
 
 ```promql
-rate(sglang:generation_tokens_total[5m])
-sglang:num_queue_reqs
-sglang:token_usage
-histogram_quantile(0.95, sum by (le) (rate(sglang:e2e_request_latency_seconds_bucket[5m])))
+llamacpp:predicted_tokens_seconds
+llamacpp:prompt_tokens_seconds
+llamacpp:requests_deferred
+rate(strata:drafts_accepted_total[5m]) / rate(strata:drafts_offered_total[5m])
 sum by (instance) (rate(llamacpp:prompt_tokens_total[5m]))
 node_memory_MemAvailable_bytes
 ```

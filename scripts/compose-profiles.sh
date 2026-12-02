@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Shared compose profile helpers for sparkstack.sh and the memory watchdog.
+# `docker compose --profile X ps` does NOT filter by profile (it lists every
+# running container in the project), so match the profile's service names.
+
+compose_services_for() {
+  case "$1" in
+    vision)  echo "image-flux3" ;;
+    audio)   echo "whisper-x tts-voicedesign" ;;
+    utility) echo "d1-decide embeddings reranker" ;;
+    status)  echo "status dozzle prometheus grafana node-exporter gpu-exporter" ;;
+    tools)   echo "tools" ;;
+    *) return 1 ;;
+  esac
+}
+
+profile_running() {
+  local services svc
+  services="$(compose_services_for "$1" || true)"
+  [ -n "$services" ] || return 1
+  for svc in $services; do
+    if [ -n "$(docker compose -p sparkstack ps -q --status running "$svc" 2>/dev/null)" ]; then
+      return 0
+    fi
+  done
+  return 1
+}

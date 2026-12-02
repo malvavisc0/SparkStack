@@ -31,17 +31,19 @@ no API bills, no rate limits and no data leaving your LAN — for private coding
 agents, RAG over your own documents and media, local voice assistants, batch
 image generation and routing inside agent loops.
 
-**Everything runs at once.** The chat model is coder390, a Qwen3.8-27B post-train
-in NVFP4 W4A16 with text and image input. SGLang serves it with DFlash2
-speculative decoding, the full 262K context and tool calling. Decisions,
-embeddings and reranking run on llama.cpp; images on stable-diffusion.cpp. The
-whole stack fits in the Spark's 128 GB unified memory with roughly 12 GiB to
-spare at idle.
+**The chat model is the product.** It runs Qwen3.8-Flash-Next, a 125B MoE
+(6B active) with text and image input, served by Strata on the host with the
+full 262K context, MTP speculative decoding and tool calling — ~2,200 tok/s
+prefill and ~50–70 tok/s decode on the Spark. Decisions, embeddings and
+reranking run on llama.cpp; images on stable-diffusion.cpp. Chat, utility and
+status fit in the Spark's 128 GB unified memory with room to spare; vision and
+audio are cold profiles started on demand.
 
 ## Install (on the Spark)
 
-Needs Docker + Compose v2, git and curl, plus ~110 GB free disk (41 GB of models,
-the rest Docker images). `install` checks the tooling and installs `uv` if needed.
+Needs Docker + Compose v2, git and curl, plus ~250 GB free disk (~150 GB of
+models — the chat model alone is ~133 GB of sources and prepared pack — and the
+Docker images). `install` checks the tooling and installs `uv` if needed.
 
 1. Clone and configure:
 
@@ -63,9 +65,10 @@ the rest Docker images). `install` checks the tooling and installs `uv` if neede
    ./sparkstack.sh install
    ```
 
-`install` downloads the models (~41 GB), builds the llama.cpp and
-stable-diffusion.cpp images for the GB10 GPU, pulls the SGLang image, starts
-everything and prints the endpoint map. Once it finishes, open `http://spark:9190`
+`install` downloads the models (chat via `scripts/strata-install.sh`, pinned by
+`STRATA_REF`; ~13 GB for the other services), builds the llama.cpp and
+stable-diffusion.cpp images for the GB10 GPU, starts everything and prints the
+endpoint map. Once it finishes, open `http://spark:9190`
 — all cards green means healthy. Replace `spark` with the LAN address printed by
 `./sparkstack.sh server`. After the first `install` or `up`, run
 `./sparkstack.sh test`: it waits for each service to finish loading, then fires a
@@ -73,9 +76,10 @@ real request per endpoint and prints the evidence. The first request on every
 service pays lazy-init costs (CUDA graphs, JIT kernels); `test` absorbs those so
 real traffic starts warm.
 
-All services are up after install — chat, images, speech, embeddings, decisions,
-status and logs, simultaneously. `up` starts everything by default; `down` stops
-it.
+After install, chat, embeddings, decisions, status and logs are up together;
+images and speech are cold profiles (`./sparkstack.sh up vision audio`) started
+on demand and shed first under memory pressure. `up` starts the ship set by
+default; `down` stops everything.
 
 ## Try it
 
@@ -87,7 +91,7 @@ curl http://spark:9193/v1/chat/completions \
   -H "Authorization: Bearer $LLM_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "coder390",
+    "model": "qwen3.8-flash-next-nvfp4",
     "messages": [{"role": "user", "content": "Explain unified memory in one paragraph."}]
   }'
 ```
@@ -97,13 +101,13 @@ timings and a standard-library Python client: [docs/README.md](docs/README.md).
 
 ## Models
 
-~41 GB of weights, quantized for the 128 GB budget. Every service's model and
+~150 GB of weights, quantized for the 128 GB budget. Every service's model and
 source repository, with the full license and per-file breakdown, is in
 [models.md](docs/models.md).
 
 | Service | Models | Footprint | Source |
 |---|---|---|---|
-| Chat + vision | Coder390 27B NVFP4 W4A16 + DFlash2-FP8 draft | ~22 GB | [Coder390](https://huggingface.co/nerkyor/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2) |
+| Chat + vision | Qwen3.8-Flash-Next NVFP4 GPTQ (Strata, MTP drafting) | ~68 GB resident | [Flash-Next NVFP4](https://huggingface.co/Maximilian228/Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata) |
 | Decisions | d1-2B Q8_0 + mmproj | ~2.0 GB | [d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
 | Embeddings | EmbeddingGemma 2 Q8_0 + mmproj | ~825 MB | [EmbeddingGemma 2](https://huggingface.co/unsloth/embeddinggemma-2-GGUF) |
 | Reranking | Qwen3-Reranker-0.6B Q8_0 | ~610 MB | [Qwen3-Reranker](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |
@@ -121,7 +125,7 @@ FLUX.3 and pyannote are gated: accept their terms with the same HF account as
 
 | Command | What it does |
 |---|---|
-| `./sparkstack.sh up [profiles]` | start services (default: the whole stack) |
+| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status; `vision`/`audio` are cold) |
 | `./sparkstack.sh down` | stop the stack |
 | `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
 | `./sparkstack.sh update` | rebuild images, restart what was running |

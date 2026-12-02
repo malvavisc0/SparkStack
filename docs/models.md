@@ -8,8 +8,8 @@ loads its models lazily into `data/whisper-data`.
 
 | Role | Model | Details | License | Source |
 |---|---|---|---|---|
-| Chat + vision (`llm`, :9193) | Qwen3.8-27B **Coder390** | 27B, NVFP4 W4A16, ~20 GB; 262K context, text + image, reasoning and tool calling | Apache-2.0 | [nerkyor/Qwen3.8-27B-Coder390…DFlash2](https://huggingface.co/nerkyor/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2) |
-| Speculative draft | **DFlash2-FP8** | 2.3 GB, FP8; served with the chat model from `NVFP4/W4A16/DFlash2-FP8` | Apache-2.0 | same repository |
+| Chat + vision (`llm`, :9193) | **Qwen3.8-Flash-Next** (NVFP4 GPTQ) | 125B MoE, 6B active, ~68 GB resident; 262K context, text + image, reasoning and tool calling; served by Strata with MTP drafting | Qwen Community 1.0 | [Maximilian228/Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata](https://huggingface.co/Maximilian228/Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata) (from [Qwen/Qwen3.8-Flash-Next](https://huggingface.co/Qwen/Qwen3.8-Flash-Next)) |
+| Chat vision encoder | **mmproj-Qwen3.8-Flash-Next-BF16** | 0.9 GB; `strata-vision` image reader | Qwen Community 1.0 | fetched by `scripts/strata-install.sh` |
 | Decisions (`utility`, :9194) | **d1-2B** | 1.9B, Q8_0 + mmproj, ~2.0 GB; single-pass decisions over text, images and video, 32K context, 16 languages | LFM Open License v1.0 | [LiquidAI/d1-2B-GGUF](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
 | Embeddings (`utility`, :9195) | **EmbeddingGemma 2** | 744M, Q8_0 + mmproj, ~825 MB; 768-dim joint text/image/video/audio space | Apache-2.0 | [unsloth/embeddinggemma-2-GGUF](https://huggingface.co/unsloth/embeddinggemma-2-GGUF) |
 | Reranking (`utility`, :9198) | **Qwen3-Reranker-0.6B** | 0.6B, Q8_0, ~610 MB; cross-encoder query–document scoring | Apache-2.0 | [Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |
@@ -21,8 +21,9 @@ loads its models lazily into `data/whisper-data`.
 | Text-to-speech (`audio`, :9192) | **Qwen3-TTS-12Hz-1.7B-VoiceDesign** | 1.9B, ~4.3 GB; 10 preset voices plus inline voice design | Apache-2.0 | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) |
 | Hires upscaler (optional) | **RealESRGAN_x4** | 64 MB; default for the `hires` route | BSD-3-Clause | [ai-forever/Real-ESRGAN](https://huggingface.co/ai-forever/Real-ESRGAN) |
 
-Footprints are on-disk sizes. The chat target is ~20 GB and the DFlash2 draft
-adds 2.3 GB, for ~22 GB of chat weights. The full download is ~41 GB.
+Footprints are on-disk sizes. The chat model downloads ~128 GB (source GGUFs +
+the prepared Strata pack, `models/strata/`) and runs from ~68 GB of it; the
+MTP draft layer adds ~5 GB. The rest of the stack is unchanged.
 
 WhisperX downloads language-specific wav2vec2 alignment models into
 `data/whisper-data` on demand, so its cache grows with the languages you use
@@ -34,27 +35,31 @@ and `models/flux3/upscalers/`; both directories are scanned live.
 ## Hardware budget
 
 Designed and budgeted for the DGX Spark (GB10, 128 GB unified memory, `sm_121`).
-Chat at NVFP4 W4A16 (about 22 GB of weights including the DFlash2 draft) with a
-262K context, the rest quantized or FP16 → ~110 GiB resident at idle, ~12 GiB
-available; long prompts consume the KV reserve. The watchdog described in
-[operations.md](operations.md) stops the vision profile first, then the LLM,
-when available memory falls below 3 GiB.
+The chat model (Flash-Next on Strata) is the memory anchor: ~68 GB of weights
+mapped in place (`--mmap-experts`, no second copy) plus a streaming int8 KV
+cache (~3.6 GB at 262K), ~75 GB resident. The ship set is chat + utility +
+status (~95 GB); vision and audio are cold profiles (another ~25 GB) started on
+demand. The watchdog described in [operations.md](operations.md) sheds vision,
+then audio, then the chat model — last — when available memory falls below
+3 GiB.
 
 ## Storage layout
 
-`models/` holds the weights (~41 GB for the set the services use). It is
-git-ignored and includes the `flux3/loras/` and `flux3/upscalers/` add-on
-directories. `data/` holds the Whisper cache, SGLang and FlashInfer caches, the
-watchdog log and the GPU textfile; it is also git-ignored. `config/` holds the
-dashboards, TTS server and voices, diffusion presets, prompt templates,
-Prometheus and Grafana configuration and is committed. `.env` holds your tokens
-and is git-ignored.
+`models/` holds the weights: `models/strata/` (chat, installed by
+`scripts/strata-install.sh`) and the service groups below (~13 GB beyond the
+chat model). It is git-ignored and includes the `flux3/loras/` and
+`flux3/upscalers/` add-on directories. `data/` holds the Whisper cache, the
+Strata benchmark evidence, the Prometheus token file, the watchdog log and the
+GPU textfile; it is also git-ignored. `config/` holds the dashboards, TTS
+server and voices, diffusion presets, prompt templates, Prometheus and Grafana
+configuration and is committed. `.env` holds your tokens (and the `STRATA_REF`
+pin) and is git-ignored.
 
 ## Download groups
 
 ```bash
 ./sparkstack.sh download all      # everything
-./sparkstack.sh download llm      # chat + DFlash2 draft
+./sparkstack.sh download llm      # chat: Strata terminal, engine, Flash-Next model
 ./sparkstack.sh download image    # FLUX.3, text encoder, VAE
 ./sparkstack.sh download utility  # decisions, embeddings, reranker
 ./sparkstack.sh download audio    # Qwen3-TTS

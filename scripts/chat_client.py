@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chat with the SparkStack coder390 service."""
+"""Chat with the SparkStack chat service (Strata / Qwen3.8-Flash-Next)."""
 
 import argparse
 import json
@@ -224,7 +224,7 @@ def main() -> None:
     )
     parser.add_argument("--system", help="system prompt")
     parser.add_argument("--image", type=Path, help="image to attach")
-    parser.add_argument("--model", default="coder390")
+    parser.add_argument("--model", default="qwen3.8-flash-next-nvfp4")
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--top-k", type=int, default=20)
