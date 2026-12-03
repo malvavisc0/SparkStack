@@ -56,13 +56,6 @@ endpoints:
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
 
-  - name: Prometheus
-    group: status
-    url: "http://prometheus:9090/-/healthy"
-    interval: 30s
-    client: { timeout: 10s }
-    conditions: ["[STATUS] == 200"]
-
   - name: Grafana
     group: status
     url: "http://grafana:3000/api/health"
