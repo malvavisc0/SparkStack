@@ -5,6 +5,7 @@
 # Docker (./Dockerfile); this script just drives docker compose and fetches models.
 #
 #   ./sparkstack.sh install          # first-time setup: .env, layout, models, build, up
+#   ./sparkstack.sh install --persist # first-time setup, then enable start-on-boot
 #   ./sparkstack.sh update           # pull fresh base images, rebuild, recreate running profiles
 #   ./sparkstack.sh prepare          # create the folder layout (all inside this repo)
 #   ./sparkstack.sh download [group] # fetch models via uvx (all|llm|image|utility|audio); llm = Strata chat via scripts/strata-install.sh
@@ -12,6 +13,7 @@
 #   ./sparkstack.sh build            # docker compose build
 #   ./sparkstack.sh server          # print the LAN IP + every endpoint, ready to paste
 #   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status; vision/audio are cold)
+#   ./sparkstack.sh persist [--print] # install/enable start-on-boot for the ship set (--print: show the unit)
 #   ./sparkstack.sh down             # stop everything
 #   ./sparkstack.sh status           # docker compose ps
 #   ./sparkstack.sh logs <service>   # follow logs for a service
@@ -572,6 +574,67 @@ cmd_install() {
   up
   log "done"
   print_endpoints
+  if [ "${1:-}" = "--persist" ]; then
+    cmd_persist
+  else
+    log "start this stack on boot with: ./sparkstack.sh persist"
+  fi
+}
+
+sparkstack_unit() { # user group home
+  local user="$1" group="$2" home="$3"
+  cat <<EOF
+[Unit]
+Description=SparkStack (chat + utility + status)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=$user
+Group=$group
+Environment="HOME=$home"
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+WorkingDirectory="$ROOT"
+ExecStart="$ROOT/sparkstack.sh" up
+ExecStop="$ROOT/sparkstack.sh" down
+TimeoutStartSec=600
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+cmd_persist() {
+  ensure_env
+  ensure_docker
+  local user group home unit
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    user="$SUDO_USER"
+  else
+    user="$(id -un)"
+  fi
+  group="$(id -gn "$user")"
+  home="$(getent passwd "$user" | cut -d: -f6)"
+  [ -n "$home" ] || die "cannot determine the home directory for '$user'"
+  unit="/etc/systemd/system/sparkstack.service"
+
+  if [ "${1:-}" = "--print" ] || [ "${1:-}" = "--dry-run" ]; then
+    sparkstack_unit "$user" "$group" "$home"
+    return 0
+  fi
+
+  [ -x "$STRATA_BIN" ] || die "strata is not installed — run: ./scripts/strata-install.sh"
+  [ -n "${LLM_API_KEY:-}" ] || die "LLM_API_KEY is not set — set it in .env before enabling boot"
+
+  log "installing $unit (runs 'up' as $user on boot)"
+  sparkstack_unit "$user" "$group" "$home" | sudo tee "$unit" >/dev/null
+  sudo systemctl daemon-reload
+  sudo systemctl enable sparkstack.service
+  log "enabled: chat + utility + status will start on boot"
+  log "start it now with: sudo systemctl start sparkstack.service"
 }
 
 cmd_update() {
@@ -604,13 +667,14 @@ usage() {
 main() {
   local cmd="${1:-}"; shift || true
   case "$cmd" in
-    install)  cmd_install ;;
+    install)  cmd_install "$@" ;;
     update)   cmd_update ;;
     prepare)  prepare_layout ;;
     source)   fetch_source ;;
     download) download_models "${1:-all}" ;;
     build)    build ;;
     up)       up "$@" ;;
+    persist|enable) cmd_persist "$@" ;;
     down)     down ;;
     status|ps) ps ;;
     server)   print_endpoints ;;

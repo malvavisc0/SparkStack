@@ -9,6 +9,8 @@ that were already running.
 | Command | What it does |
 |---|---|
 | `./sparkstack.sh install` | first-time setup: models, images, start, endpoint map |
+| `./sparkstack.sh install --persist` | first-time setup, then enable start-on-boot |
+| `./sparkstack.sh persist [--print]` | install/enable the start-on-boot systemd unit (`--print` shows it) |
 | `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status) |
 | `./sparkstack.sh down` | stop the stack |
 | `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
@@ -61,6 +63,25 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
   `latin`, `fr`, `cyrillic`, `arabic`, or `cjk` for other languages). Drafts are
   verified by the target, so the choice affects speed, not answer quality.
   Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
+
+## Start on boot
+
+Docker containers with a restart policy come back after a reboot, but the host
+Strata process does not. Install the boot unit once (or again, if it was missed):
+
+```bash
+./sparkstack.sh persist
+```
+
+This writes `/etc/systemd/system/sparkstack.service`, runs `./sparkstack.sh up`
+as the stack owner on boot (chat + utility + status), and enables it. It is
+idempotent; `./sparkstack.sh persist --print` shows the unit without installing
+it. Vision and audio stay cold and are not started automatically.
+
+The tuning settings are already persistent: `scripts/strata-install.sh` applies
+`STRATA_CONVERSATION_CACHE_MIB`, `STRATA_EXPERT_CACHE_SLOTS`, and
+`STRATA_DRAFT_VOCAB` to the run config on every install. An existing install
+that missed them can re-run `scripts/strata-install.sh` after stopping chat.
 
 ## Watchdog
 

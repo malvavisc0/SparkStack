@@ -81,6 +81,16 @@ images and speech are cold profiles (`./sparkstack.sh up vision audio`) started
 on demand and shed first under memory pressure. `up` starts the ship set by
 default; `down` stops everything.
 
+Docker containers restart with their policies, but the host Strata process does
+not. Enable start-on-boot once (or again after a missed setup) with:
+
+```bash
+./sparkstack.sh persist
+```
+
+`install --persist` does the same during first-time setup, and
+`./sparkstack.sh persist --print` shows the unit without installing it.
+
 ## Try it
 
 Replace `spark` with your Spark's LAN hostname or IP; `./sparkstack.sh server`
