@@ -81,25 +81,35 @@ for model in json.load(sys.stdin).get("models", []):
 # the served name is qwen3.8-flash-next-nvfp4 — fix it up after every setup run.
 # Cap the conversation cache at 8192 MiB (Strata's documented default): Control
 # otherwise sizes it from free RAM and can park up to a quarter of the box.
+# Cap the expert cache too: all 24,576 experts fit, but that leaves no room for
+# image-generation and TTS spikes in the same unified pool.
 CACHE_MIB="${STRATA_CONVERSATION_CACHE_MIB:-8192}"
-python3 - "$CONFIG" "$CACHE_MIB" <<'PYEOF'
+EXPERT_SLOTS="${STRATA_EXPERT_CACHE_SLOTS:-22000}"
+python3 - "$CONFIG" "$CACHE_MIB" "$EXPERT_SLOTS" <<'PYEOF'
 import json, sys
 p = sys.argv[1]
 cache_mib = sys.argv[2]
+expert_slots = sys.argv[3]
 c = json.load(open(p))
+
+def replace_flag(args, flag, value):
+    out = []
+    i = 0
+    while i < len(args):
+        if args[i] == flag:
+            i += 2
+            continue
+        out.append(args[i])
+        i += 1
+    if value != "":
+        out += [flag, value]
+    return out
+
 c["model_name"] = "qwen3.8-flash-next-nvfp4"
-args = c.setdefault("args", [])
-kept = []
-i = 0
-while i < len(args):
-    if args[i] == "--conversation-cache-mib":
-        i += 2
-        continue
-    kept.append(args[i])
-    i += 1
-if cache_mib != "":
-    kept += ["--conversation-cache-mib", cache_mib]
-c["args"] = kept
+c["args"] = replace_flag(c.get("args", []), "--conversation-cache-mib", cache_mib)
+c["args"] = replace_flag(c["args"], "--expert-cache", expert_slots)
+if "args_written" in c:
+    c["args_written"] = replace_flag(c["args_written"], "--expert-cache", expert_slots)
 json.dump(c, open(p, "w"), indent=1)
 PYEOF
 

@@ -55,7 +55,9 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
   (release tag or `latest`); `scripts/strata-install.sh` installs or updates
   them. The parked-conversation cache in the unified pool is capped by
   `STRATA_CONVERSATION_CACHE_MIB` (default 8192 MiB; `0` disables parking).
-  Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
+  The expert cache is capped at `STRATA_EXPERT_CACHE_SLOTS` (default 22000);
+  loading all 24,576 experts leaves no headroom for image-generation and TTS
+  spikes. Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
 
 ## Watchdog
 
