@@ -85,7 +85,7 @@ Measured on the Spark (Strata, NVFP4 GPTQ pack, MTP drafting):
 | Image question (2×2 PNG) | ~2 s | correct, vision path verified |
 
 The streaming rate is the completion rate including the prompt and first token,
-so it is a lower bound. Repeated prompts hit the conversation cache (24 GiB
+so it is a lower bound. Repeated prompts hit the conversation cache (8 GiB
 parking) and return in well under a second.
 
 ## Streaming

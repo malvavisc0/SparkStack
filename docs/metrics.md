@@ -43,13 +43,13 @@ These fields work and are collected:
 
 These do not work on GB10 in the usual way:
 
-- Framebuffer used and free: there is no separate framebuffer. Use host memory and the Strata cache gauges instead.
+- Framebuffer used and free: there is no separate framebuffer. Use system memory and the Strata cache gauges instead.
 - DCGM profiling metrics: the profiling module is not loaded on this hardware.
 - Memory copy utilization: the copy engine metric reads zero.
 
 Chat memory pressure is visible in the Strata conversation-cache gauges
-(`strata:conversation_cache_*`) and `llamacpp:requests_deferred`. Host memory is
-available from node-exporter. Strata's `/metrics` requires the chat API key;
+(`strata:conversation_cache_*`) and `llamacpp:requests_deferred`. Unified memory
+is reported by node-exporter. Strata's `/metrics` requires the chat API key;
 Prometheus reads it from `data/prometheus/strata_token`, written by
 `./sparkstack.sh up` or `install`. The parent directory is mode `700`; the file
 stays `644` so the container's `nobody` user can read it.

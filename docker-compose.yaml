@@ -45,7 +45,7 @@ services:
       -m /models/d1-2B/d1-2B-Q8_0.gguf
       --mmproj /models/d1-2B/mmproj-d1-2B-Q8_0.gguf
       --alias d1-2B
-      --host 0.0.0.0 --port 8080 -ngl 999 -c 32768 -b 32768 -ub 32768
+      --host 0.0.0.0 --port 8080 -ngl 999 -c 32768 -b 8192 -ub 8192
     ports: ["9194:8080"]
 
   embeddings:

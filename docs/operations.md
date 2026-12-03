@@ -53,7 +53,9 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
   return in well under a second.
 - The Strata terminal, engine and model are pinned by `STRATA_REF` in `.env`
   (release tag or `latest`); `scripts/strata-install.sh` installs or updates
-  them. Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
+  them. The parked-conversation cache in the unified pool is capped by
+  `STRATA_CONVERSATION_CACHE_MIB` (default 8192 MiB; `0` disables parking).
+  Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
 
 ## Watchdog
 

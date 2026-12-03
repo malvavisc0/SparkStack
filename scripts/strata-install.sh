@@ -79,13 +79,28 @@ for model in json.load(sys.stdin).get("models", []):
 
 # The setup names the model "<family>-<model>" (qwen3.8-flash-next-nvfp4-nvfp4);
 # the served name is qwen3.8-flash-next-nvfp4 — fix it up after every setup run.
-python3 - "$CONFIG" <<'PYEOF'
+# Cap the conversation cache at 8192 MiB (Strata's documented default): Control
+# otherwise sizes it from free RAM and can park up to a quarter of the box.
+CACHE_MIB="${STRATA_CONVERSATION_CACHE_MIB:-8192}"
+python3 - "$CONFIG" "$CACHE_MIB" <<'PYEOF'
 import json, sys
 p = sys.argv[1]
+cache_mib = sys.argv[2]
 c = json.load(open(p))
-if c.get("model_name") != "qwen3.8-flash-next-nvfp4":
-    c["model_name"] = "qwen3.8-flash-next-nvfp4"
-    json.dump(c, open(p, "w"), indent=1)
+c["model_name"] = "qwen3.8-flash-next-nvfp4"
+args = c.setdefault("args", [])
+kept = []
+i = 0
+while i < len(args):
+    if args[i] == "--conversation-cache-mib":
+        i += 2
+        continue
+    kept.append(args[i])
+    i += 1
+if cache_mib != "":
+    kept += ["--conversation-cache-mib", cache_mib]
+c["args"] = kept
+json.dump(c, open(p, "w"), indent=1)
 PYEOF
 
 echo "strata: ensuring serving profile 'sparkstack' (port 9193, all interfaces)..."
