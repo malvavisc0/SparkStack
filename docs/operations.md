@@ -57,7 +57,10 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
   `STRATA_CONVERSATION_CACHE_MIB` (default 8192 MiB; `0` disables parking).
   The expert cache is capped at `STRATA_EXPERT_CACHE_SLOTS` (default 22000);
   loading all 24,576 experts leaves no headroom for image-generation and TTS
-  spikes. Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
+  spikes. The MTP draft vocabulary is `STRATA_DRAFT_VOCAB` (default `en`;
+  `latin`, `fr`, `cyrillic`, `arabic`, or `cjk` for other languages). Drafts are
+  verified by the target, so the choice affects speed, not answer quality.
+  Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
 
 ## Watchdog
 
