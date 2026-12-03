@@ -168,8 +168,8 @@ async def transcribe_audio(
         tmp.write(content)
         tmp_path = tmp.name
 
-    async with transcribe_lock:
-        try:
+    try:
+        async with transcribe_lock:
             # Step 1: Transcribe with WhisperX (in a worker thread so /health
             # keeps answering while GPU work runs)
             logger.info("🎤 Step 1: Transcribing audio...")
@@ -274,21 +274,22 @@ async def transcribe_audio(
                 "diarization_device": diarization_status
             }
 
-        except Exception as e:
-            logger.error(f"❌ Processing error: {e}", exc_info=True)
-            raise HTTPException(
-                status_code=500, detail="transcription failed — see service logs"
-            ) from e
+    except Exception as e:
+        logger.error(f"❌ Processing error: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="transcription failed — see service logs"
+        ) from e
 
-        finally:
-            # Cleanup
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
+    finally:
+        # Cleanup — outside the lock: none of this touches the shared models,
+        # so queued requests should not wait for gc + cache release.
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
-            # Free GPU memory
-            gc.collect()
-            if device == "cuda":
-                torch.cuda.empty_cache()
+        # Free GPU memory
+        gc.collect()
+        if device == "cuda":
+            torch.cuda.empty_cache()
 
 
 @app.get("/")

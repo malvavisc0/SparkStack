@@ -90,7 +90,7 @@ The route accepts `<sd_cpp_extra_args>` in the prompt for per-request overrides.
 Sampler fields go under `sample_params`, but `seed` is top-level:
 
 ```text
-a red fox in a snowy forest <sd_cpp_extra_args>{"sample_steps":16,"seed":42}</sd_cpp_extra_args>
+a red fox in a snowy forest <sd_cpp_extra_args>{"sample_params":{"sample_steps":16},"seed":42}</sd_cpp_extra_args>
 ```
 
 The tag is removed before the prompt reaches the model. Both routes return PNG

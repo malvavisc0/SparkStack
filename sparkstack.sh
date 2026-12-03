@@ -521,7 +521,7 @@ check_llm-strata() {
 check_image-flux3() {
   local port png_bytes
   port="$(svc_port image-flux3)" \
- && png_bytes="$(post_json "$port" /v1/images/generations '{"model":"flux-3-image-klein","prompt":"warmup: a tiny robot watering a bonsai tree <sd_cpp_extra_args>{\"sample_steps\":16}</sd_cpp_extra_args>","size":"512x512"}' \
+ && png_bytes="$(post_json "$port" /v1/images/generations '{"model":"flux-3-image-klein","prompt":"warmup: a tiny robot watering a bonsai tree <sd_cpp_extra_args>{\"sample_params\":{\"sample_steps\":16}}</sd_cpp_extra_args>","size":"512x512"}' \
       | python3 -c 'import json,sys,base64; print(len(base64.b64decode(json.load(sys.stdin)["data"][0]["b64_json"])))')" \
  && echo "    image-flux3: generated a 512x512 PNG (${png_bytes} bytes)"
 }

@@ -354,9 +354,8 @@ def create_app(
             entries = aligner().align(
                 audio=(audio, sr),
                 text=req.input,
-                # Align against the language the audio was spoken in: the
-                # request language wins over the voice's registered one.
-                language=req.language or voice_cfg.get("language", "Auto"),
+                # Align with exactly the language the audio was synthesized in.
+                language=params["language"],
             )
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:

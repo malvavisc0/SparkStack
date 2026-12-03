@@ -125,8 +125,6 @@ def main() -> None:
     language = canonical_language(args.language) if args.language else None
     if args.language and language is None:
         parser.error(f"unsupported language: {args.language}")
-    if not 0.25 <= args.speed <= 4.0:
-        parser.error("--speed must be between 0.25 and 4.0")
 
     payload: dict[str, Any] = {
         "input": text,
