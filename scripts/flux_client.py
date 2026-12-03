@@ -273,7 +273,7 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--steps",
         type=int,
-        help="sampling steps (server default: 8)",
+        help="sampling steps (server default: 24)",
     )
     parser.add_argument(
         "--sampler",

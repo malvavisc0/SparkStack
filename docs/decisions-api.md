@@ -130,7 +130,9 @@ the file, base64-encodes it and adds it to `files`. Use `files`, not `videos`.
   --questions '{"activity":{"type":"choice","instructions":"What is the child doing?","criteria":{"reading":"Reading a book","eating":"Eating","sleeping":"Sleeping"}}}'
 ```
 
-The state is optional when the video is the whole state. Video decoding calls
+The state is optional when the video is the whole state. Images can ride along
+too: `--image` still requires a text state and wraps both into the state
+messages, while the video travels in `files`. Video decoding calls
 `ffmpeg`, which the llama.cpp image installs. The frames are tokenized like
 images, so keep clips short and ask only the questions you need.
 

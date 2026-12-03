@@ -515,11 +515,13 @@ check_llm-strata() {
 }
 
 # image-flux3: a real 512x512 generation (warm ~7s; also warms the diffusion
-# pipeline — text encoder, easycache, VAE decode)
+# pipeline — text encoder, easycache, VAE decode). 16 steps via the documented
+# <sd_cpp_extra_args> prompt tag: the OpenAI route ignores top-level sampler
+# fields.
 check_image-flux3() {
   local port png_bytes
   port="$(svc_port image-flux3)" \
- && png_bytes="$(post_json "$port" /v1/images/generations '{"model":"flux-3-image-klein","prompt":"warmup: a tiny robot watering a bonsai tree","size":"512x512","steps":16}' \
+ && png_bytes="$(post_json "$port" /v1/images/generations '{"model":"flux-3-image-klein","prompt":"warmup: a tiny robot watering a bonsai tree <sd_cpp_extra_args>{\"sample_steps\":16}</sd_cpp_extra_args>","size":"512x512"}' \
       | python3 -c 'import json,sys,base64; print(len(base64.b64decode(json.load(sys.stdin)["data"][0]["b64_json"])))')" \
  && echo "    image-flux3: generated a 512x512 PNG (${png_bytes} bytes)"
 }

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from client_support import fail, file_url, image_part, image_url, request_json
+from client_support import fail, file_url, image_part, request_json
 
 DEFAULT_API = os.environ.get("SPARKSTACK_DECIDE_URL", "http://localhost:9194")
 
@@ -144,17 +144,13 @@ def main() -> None:
     state: Any = None
     if args.state is not None or args.state_file is not None:
         state = read_state(args)
-    if args.video:
-        image_urls = [image_url(path) for path in args.image]
-    else:
-        image_urls = []
-        state = attach_images(state, args.image)
+    # Images always travel inside the state messages — the documented shape —
+    # including when a video takes the top-level files field.
+    state = attach_images(state, args.image)
     questions = read_questions(args.questions)
     payload: dict[str, Any] = {"state": state, "questions": questions}
     if args.video:
         payload["files"] = [file_url(path) for path in args.video]
-        if image_urls:
-            payload["images"] = image_urls
     url = args.api.rstrip("/") + "/v1/systemone"
 
     started = time.monotonic()

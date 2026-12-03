@@ -64,6 +64,10 @@ The response contains `status`, `language`, `segments`, `word_segments`,
 `end`, `text`, `speaker`, and `words`. Each word has `start`, `end`, `word`,
 `score` and `speaker`.
 
+Transcriptions are serialized: a request that arrives while another one is
+running waits for it, because the shared models are not safe under concurrent
+calls. `/health` keeps answering while a request waits.
+
 ## Speaker settings
 
 Use `language` when you know it. On the 8.7 s clip, `language=en` took 4.08 s and

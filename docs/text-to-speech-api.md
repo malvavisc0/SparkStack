@@ -53,7 +53,7 @@ curl http://spark:9192/v1/audio/speech \
 | `input` | required | Text to speak. |
 | `voice` | `vd_british_male` | One of the preset ids. |
 | `response_format` | `wav` | `wav`, `mp3`, `pcm` or `zip`. |
-| `speed` | 1.0 | 0.8 produced 7.18 s of audio for a fixed sentence, 1.2 produced 5.48 s. |
+| `speed` | 1.0 | 0.8 produced 7.18 s of audio for a fixed sentence, 1.2 produced 5.48 s. Accepted range is 0.25 to 4.0; anything else returns HTTP 400. |
 | `language` | unset | Full language name: `English`, `German`, `Spanish`, and so on. |
 | `instruct` | unset | Voice direction, such as "speak slowly and warmly". |
 | `max_new_tokens` | unset | Optional generation cap. |

@@ -32,13 +32,21 @@ HEADER
   echo "nvidia_gpu_metrics_up $up"
   if [ "$up" -eq 1 ]; then
     printf '%s\n' "$sample" | awk -F', ' '
+      BEGIN {
+        name[2] = "nvidia_gpu_utilization_percent"
+        name[3] = "nvidia_gpu_temperature_celsius"
+        name[4] = "nvidia_gpu_power_draw_watts"
+        name[5] = "nvidia_gpu_sm_clock_mhz"
+      }
       NF >= 5 {
         gpu = $1
-        gsub(/ /, "", gpu)
-        if ($2 != "N/A") printf "nvidia_gpu_utilization_percent{gpu=\"%s\"} %s\n", gpu, $2
-        if ($3 != "N/A") printf "nvidia_gpu_temperature_celsius{gpu=\"%s\"} %s\n", gpu, $3
-        if ($4 != "N/A") printf "nvidia_gpu_power_draw_watts{gpu=\"%s\"} %s\n", gpu, $4
-        if ($5 != "N/A") printf "nvidia_gpu_sm_clock_mhz{gpu=\"%s\"} %s\n", gpu, $5
+        gsub(/[\[\] ]/, "", gpu)
+        for (i = 2; i <= 5; i++) {
+          v = $i
+          gsub(/[\[\] ]/, "", v)
+          if (v == "" || v == "N/A") continue
+          printf "%s{gpu=\"%s\"} %s\n", name[i], gpu, v
+        }
       }
     '
   fi

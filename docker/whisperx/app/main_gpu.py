@@ -74,6 +74,11 @@ diarization_disabled = False
 device = "cuda" if torch.cuda.is_available() else "cpu"
 compute_type = "float16" if device == "cuda" else "int8"
 
+# The models above are shared globals and CTranslate2/pyannote are not safe
+# under concurrent calls, so transcriptions serialize here. /health stays
+# lock-free and answers while a request waits.
+transcribe_lock = asyncio.Lock()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -163,126 +168,127 @@ async def transcribe_audio(
         tmp.write(content)
         tmp_path = tmp.name
 
-    try:
-        # Step 1: Transcribe with WhisperX (in a worker thread so /health
-        # keeps answering while GPU work runs)
-        logger.info("🎤 Step 1: Transcribing audio...")
-        result = await asyncio.to_thread(
-            whisperx_model.transcribe,
-            tmp_path,
-            batch_size=16,
-            language=None if language == "auto" else language
-        )
-
-        language_detected = result["language"]
-        logger.info(f"   Detected language: {language_detected}")
-
-        # Step 2: Align (word-level timestamps)
-        logger.info("⏱️  Step 2: Aligning word timestamps...")
-        global align_model
-        if align_model is None or align_model[1]["language"] != language_detected:
-            align_model = await asyncio.to_thread(
-                whisperx.load_align_model,
-                language_code=language_detected,
-                device=device
+    async with transcribe_lock:
+        try:
+            # Step 1: Transcribe with WhisperX (in a worker thread so /health
+            # keeps answering while GPU work runs)
+            logger.info("🎤 Step 1: Transcribing audio...")
+            result = await asyncio.to_thread(
+                whisperx_model.transcribe,
+                tmp_path,
+                batch_size=16,
+                language=None if language == "auto" else language
             )
 
-        result = await asyncio.to_thread(
-            whisperx.align,
-            result["segments"],
-            align_model[0],
-            align_model[1],
-            tmp_path,
-            device,
-            return_char_alignments=False
-        )
+            language_detected = result["language"]
+            logger.info(f"   Detected language: {language_detected}")
 
-        # Step 3: Diarization (speaker identification) - GPU ACCELERATED!
-        diarize_device = os.getenv("DIARIZATION_DEVICE", device)
-        speakers = {}
-        diarization_status = "unavailable"
-        global diarize_pipeline, diarization_disabled
-        if not diarization_disabled:
-            try:
-                logger.info(
-                    "👥 Step 3: Identifying speakers (device: %s) - GPU ACCELERATED!",
-                    diarize_device,
+            # Step 2: Align (word-level timestamps)
+            logger.info("⏱️  Step 2: Aligning word timestamps...")
+            global align_model
+            if align_model is None or align_model[1]["language"] != language_detected:
+                align_model = await asyncio.to_thread(
+                    whisperx.load_align_model,
+                    language_code=language_detected,
+                    device=device
                 )
-                if diarize_pipeline is None:
-                    diarization_model = os.getenv(
-                        "DIARIZATION_MODEL",
-                        "pyannote/speaker-diarization-3.1",
+
+            result = await asyncio.to_thread(
+                whisperx.align,
+                result["segments"],
+                align_model[0],
+                align_model[1],
+                tmp_path,
+                device,
+                return_char_alignments=False
+            )
+
+            # Step 3: Diarization (speaker identification) - GPU ACCELERATED!
+            diarize_device = os.getenv("DIARIZATION_DEVICE", device)
+            speakers = {}
+            diarization_status = "unavailable"
+            global diarize_pipeline, diarization_disabled
+            if not diarization_disabled:
+                try:
+                    logger.info(
+                        "👥 Step 3: Identifying speakers (device: %s) - GPU ACCELERATED!",
+                        diarize_device,
                     )
-                    if diarization_model.endswith(("3.1", "3.0")):
-                        # The 3.1/3.0 pipelines use AgglomerativeClustering and do
-                        # not need the gated community-1 PLDA. Skip loading it.
-                        import pyannote.audio.pipelines.speaker_diarization as _sd
-                        _sd.get_plda = lambda *args, **kwargs: None
-                    diarize_pipeline = await asyncio.to_thread(
-                        DiarizationPipeline,
-                        model_name=diarization_model,
-                        token=os.getenv("HF_TOKEN"),
-                        device=diarize_device
+                    if diarize_pipeline is None:
+                        diarization_model = os.getenv(
+                            "DIARIZATION_MODEL",
+                            "pyannote/speaker-diarization-3.1",
+                        )
+                        if diarization_model.endswith(("3.1", "3.0")):
+                            # The 3.1/3.0 pipelines use AgglomerativeClustering and do
+                            # not need the gated community-1 PLDA. Skip loading it.
+                            import pyannote.audio.pipelines.speaker_diarization as _sd
+                            _sd.get_plda = lambda *args, **kwargs: None
+                        diarize_pipeline = await asyncio.to_thread(
+                            DiarizationPipeline,
+                            model_name=diarization_model,
+                            token=os.getenv("HF_TOKEN"),
+                            device=diarize_device
+                        )
+
+                    # Run diarization
+                    diarize_segments = await asyncio.to_thread(
+                        diarize_pipeline,
+                        tmp_path,
+                        num_speakers=num_speakers,
+                        min_speakers=min_speakers,
+                        max_speakers=max_speakers
                     )
 
-                # Run diarization
-                diarize_segments = await asyncio.to_thread(
-                    diarize_pipeline,
-                    tmp_path,
-                    num_speakers=num_speakers,
-                    min_speakers=min_speakers,
-                    max_speakers=max_speakers
-                )
+                    # Step 4: Assign speakers to words
+                    logger.info("🔗 Step 4: Assigning speakers to words...")
+                    result = whisperx.assign_word_speakers(diarize_segments, result)
 
-                # Step 4: Assign speakers to words
-                logger.info("🔗 Step 4: Assigning speakers to words...")
-                result = whisperx.assign_word_speakers(diarize_segments, result)
+                    for segment in result["segments"]:
+                        speaker = segment.get("speaker", "UNKNOWN")
+                        if speaker not in speakers:
+                            speakers[speaker] = {"duration": 0, "segments": 0}
+                        speakers[speaker]["duration"] += segment["end"] - segment["start"]
+                        speakers[speaker]["segments"] += 1
+                    diarization_status = diarize_device
+                except Exception as diarization_error:
+                    diarization_disabled = True
+                    diarize_pipeline = None
+                    logger.warning(
+                        "Diarization unavailable: %s. Returning transcription without "
+                        "speaker labels. Accept access to the gated pyannote model and "
+                        "restart the service to re-enable diarization.",
+                        diarization_error,
+                    )
 
-                for segment in result["segments"]:
-                    speaker = segment.get("speaker", "UNKNOWN")
-                    if speaker not in speakers:
-                        speakers[speaker] = {"duration": 0, "segments": 0}
-                    speakers[speaker]["duration"] += segment["end"] - segment["start"]
-                    speakers[speaker]["segments"] += 1
-                diarization_status = diarize_device
-            except Exception as diarization_error:
-                diarization_disabled = True
-                diarize_pipeline = None
-                logger.warning(
-                    "Diarization unavailable: %s. Returning transcription without "
-                    "speaker labels. Accept access to the gated pyannote model and "
-                    "restart the service to re-enable diarization.",
-                    diarization_error,
-                )
+            # Format response
+            logger.info("✅ Processing complete!")
 
-        # Format response
-        logger.info("✅ Processing complete!")
+            return {
+                "status": "success",
+                "language": language_detected,
+                "segments": result["segments"],
+                "word_segments": result.get("word_segments", []),
+                "speakers": speakers,
+                "num_speakers": len(speakers),
+                "diarization_device": diarization_status
+            }
 
-        return {
-            "status": "success",
-            "language": language_detected,
-            "segments": result["segments"],
-            "word_segments": result.get("word_segments", []),
-            "speakers": speakers,
-            "num_speakers": len(speakers),
-            "diarization_device": diarization_status
-        }
+        except Exception as e:
+            logger.error(f"❌ Processing error: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=500, detail="transcription failed — see service logs"
+            ) from e
 
-    except Exception as e:
-        logger.error(f"❌ Processing error: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail="transcription failed — see service logs"
-        ) from e
+        finally:
+            # Cleanup
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
 
-    finally:
-        # Cleanup
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-
-        # Free GPU memory
-        gc.collect()
-        if device == "cuda":
-            torch.cuda.empty_cache()
+            # Free GPU memory
+            gc.collect()
+            if device == "cuda":
+                torch.cuda.empty_cache()
 
 
 @app.get("/")

@@ -179,6 +179,20 @@ def mp3_bytes(audio: np.ndarray, sample_rate: int) -> bytes:
     return buffer.getvalue()
 
 
+def atempo_filter(speed: float) -> str:
+    """Build an atempo chain valid for the whole accepted speed range.
+
+    ffmpeg's atempo accepts 0.5-100 per filter, so speeds below 0.5 are
+    expressed as chained factors (0.25 -> atempo=0.5,atempo=0.5).
+    """
+    factors: list[str] = []
+    while speed < 0.5:
+        factors.append("atempo=0.5")
+        speed /= 0.5
+    factors.append(f"atempo={speed:g}")
+    return ",".join(factors)
+
+
 def apply_tempo(audio: np.ndarray, speed: float, sample_rate: int) -> np.ndarray:
     if speed == 1.0:
         return audio
@@ -197,7 +211,7 @@ def apply_tempo(audio: np.ndarray, speed: float, sample_rate: int) -> np.ndarray
             "-i",
             "pipe:0",
             "-filter:a",
-            f"atempo={speed}",
+            atempo_filter(speed),
             "-f",
             "f32le",
             "-ar",
@@ -232,7 +246,7 @@ def spawn_tempo_stream(
             "-i",
             "pipe:0",
             "-filter:a",
-            f"atempo={speed}",
+            atempo_filter(speed),
             "-f",
             "s16le",
             "-ar",
@@ -340,7 +354,9 @@ def create_app(
             entries = aligner().align(
                 audio=(audio, sr),
                 text=req.input,
-                language=voice_cfg.get("language", "Auto"),
+                # Align against the language the audio was spoken in: the
+                # request language wins over the voice's registered one.
+                language=req.language or voice_cfg.get("language", "Auto"),
             )
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -359,6 +375,10 @@ def create_app(
         req.input = req.input.strip()
         if not req.input:
             raise HTTPException(status_code=400, detail="'input' text is empty")
+        if not 0.25 <= req.speed <= 4.0:
+            raise HTTPException(
+                status_code=400, detail="'speed' must be between 0.25 and 4.0"
+            )
         voice_cfg = registry.resolve(req.voice, bool((req.instruct or "").strip()))
         params = generation_params(req, voice_cfg, max_new_tokens)
         fmt = req.response_format.lower()

@@ -7,8 +7,9 @@
 #   tools-runtime   tools (one-shot downloads/bench)  tools
 #   sd-runtime      image-flux3                       vision
 #
-# The chat service (llm-coder390, profile llm) runs the pulled SGLang image;
-# the WhisperX image builds from docker/whisperx/Dockerfile.
+# Chat + vision is NOT built here: it runs on the host via Strata (profile
+# `llm` in sparkstack.sh; install: scripts/strata-install.sh). The WhisperX
+# image builds from docker/whisperx/Dockerfile.
 #
 # Compiled for GB10 (sm_121) / CUDA 13.
 # Update everything: ./sparkstack.sh update  (pulls fresh bases, rebuilds)
