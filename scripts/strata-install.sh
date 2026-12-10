@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install/update the Strata chat stack: terminal, engine, model, serving profile.
-#   STRATA_REF=v0.2.24   a release tag (reproducible boxes) — default
+#   STRATA_REF=v0.2.29   a release tag (reproducible boxes) — default
 #   STRATA_REF=latest    follow upstream releases
 # Mirrors the LLAMA_REF/SD_REF pinning convention: the ref selects what gets fetched.
 #
@@ -17,7 +17,7 @@ if [ -f "$ROOT/.env" ]; then
   set +a
 fi
 REF="${STRATA_REF:-}"
-REF="${REF:-v0.2.24}"
+REF="${REF:-v0.2.29}"
 
 case "$REF" in
   latest|master) FEED="https://github.com/Niko1221/Strata/releases/latest/download" ;;
