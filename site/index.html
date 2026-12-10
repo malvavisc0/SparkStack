@@ -58,9 +58,9 @@
         <div class="hero__grid">
           <div class="hero__copy">
             <p class="eyebrow">DGX Spark · private AI server</p>
-            <h1 class="hero__title" id="hero-title">Ship <span class="accent">intelligence</span> in a 128&nbsp;GB box.</h1>
+            <h1 class="hero__title" id="hero-title">The full AI stack. <span class="accent">In one box.</span></h1>
 
-            <p class="hero__lede">Chat with vision, decisions, embeddings, reranking, images and speech — seven endpoints on one unified-memory machine. <strong>No API bills. No rate limits. No data leaving your network.</strong></p>
+            <p class="hero__lede">A 125B chat model with vision, plus decisions, embeddings, reranking, image generation and speech. Seven services shipped ready on 128&nbsp;GB of unified memory — point any OpenAI-compatible client at one LAN address. <strong>No API bills. No rate limits. No data leaving your network.</strong></p>
 
             <p class="hero__actions">
               <a class="btn btn--solid" href="#install">Install on your Spark</a>
@@ -149,14 +149,29 @@
           </figure>
         </div>
 
-        <dl class="proof">
-          <div class="proof__item"><dt>Endpoints</dt><dd>7</dd></div>
-          <div class="proof__item"><dt>Tokens of context</dt><dd>262K</dd></div>
-          <div class="proof__item"><dt>Tok/s prefill</dt><dd>~2,200</dd></div>
-          <div class="proof__item"><dt>Tok/s decode</dt><dd>50–70</dd></div>
-          <div class="proof__item"><dt>API bills</dt><dd>0</dd></div>
-        </dl>
-        <p class="proof__source"><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">Measured on a DGX Spark · evidence in the docs <span aria-hidden="true">→</span></a></p>
+        <ul class="uses" role="list">
+          <li class="use">
+            <p class="use__kicker">Assistant</p>
+            <h3 class="use__title">Ask your documents</h3>
+            <p class="use__text">Chat over PDFs, screenshots and code — vision, tools and retrieval in one conversation.</p>
+          </li>
+          <li class="use">
+            <p class="use__kicker">Decisions</p>
+            <h3 class="use__title">Decide and route</h3>
+            <p class="use__text">Typed answers, labels and confidence for triage, intent and urgency — no generated text.</p>
+          </li>
+          <li class="use">
+            <p class="use__kicker">Images</p>
+            <h3 class="use__title">Generate and edit visuals</h3>
+            <p class="use__text">FLUX.3 makes and edits images on the box, and stays cold until you call it.</p>
+          </li>
+          <li class="use">
+            <p class="use__kicker">Voice</p>
+            <h3 class="use__title">Transcribe and speak</h3>
+            <p class="use__text">Speaker-labelled transcripts, then narration in ten voices — both cold until needed.</p>
+          </li>
+        </ul>
+        <p class="uses__note"><span class="uses__metric">50–70 tok/s</span> single stream on the Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">evidence in the docs <span aria-hidden="true">→</span></a></p>
       </div>
     </section>
 

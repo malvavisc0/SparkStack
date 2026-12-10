@@ -342,7 +342,7 @@ html:not(.js) .needs-js,
 }
 .hero__title {
   margin-top: 1.1rem;
-  font: 650 clamp(2.7rem, 5.6vw, 5rem) / 1.02 var(--sans);
+  font: 650 clamp(2.25rem, 4.6vw, 3.8rem) / 1.04 var(--sans);
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
@@ -553,45 +553,53 @@ html:not(.js) .needs-js,
   align-self: center;
 }
 
-/* proof strip */
-.proof {
+/* capability strip: what you can do with the stack, plus one throughput figure */
+.uses {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  margin-top: clamp(3rem, 6vw, 4.5rem);
-  padding-top: 1.4rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: clamp(2.5rem, 5vw, 3.75rem);
+  padding-top: 1.1rem;
   border-top: 1px solid var(--line);
 }
-.proof__item {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 0.4rem;
-  padding: 0.2rem 0.75rem 0.4rem clamp(0.9rem, 2vw, 1.5rem);
+.use {
+  padding: 0.2rem 1.1rem 0.35rem 1.25rem;
   border-left: 1px solid var(--line);
 }
-.proof__item:first-child {
+.use:first-child {
   padding-left: 0;
   border-left: 0;
 }
-.proof dd {
-  font: 650 clamp(1.7rem, 3vw, 2.5rem) / 1 var(--sans);
-  letter-spacing: -0.03em;
-  white-space: nowrap;
-}
-.proof dt,
-.proof__source {
-  color: var(--ink-3);
-  font: 400 0.62rem/1.45 var(--mono);
-  letter-spacing: 0.12em;
+.use__kicker {
+  color: var(--glow);
+  font: 400 0.6rem/1.4 var(--mono);
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.proof__source {
-  margin-top: 1.1rem;
-  font-size: 0.62rem;
-  text-align: right;
+.use__title {
+  margin-top: 0.35rem;
+  font: 600 1.08rem/1.25 var(--sans);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
-.proof__source a {
+.use__text {
+  margin-top: 0.4rem;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.uses__note {
+  margin-top: 1.15rem;
+  color: var(--ink-3);
+  font: 400 0.62rem/1.45 var(--mono);
+  letter-spacing: 0.1em;
+  text-align: right;
+  text-transform: uppercase;
+}
+.uses__note a {
   text-decoration: none;
+}
+.uses__metric {
+  color: var(--glow);
 }
 
 /* ── sections ── */
@@ -1514,14 +1522,43 @@ html:not(.js) .term__panel + .term__panel {
   .bar__in > .btn {
     margin-left: auto;
   }
-  .hero__grid,
+  .hero > .wrap {
+    display: flex;
+    flex-direction: column;
+  }
+  .hero__grid {
+    display: contents;
+  }
+  .hero__copy {
+    order: 1;
+  }
   .head,
   .split,
   .install {
     grid-template-columns: minmax(0, 1fr);
   }
+  .uses,
+  .uses__note {
+    order: 2;
+  }
   .deck {
+    order: 3;
     max-width: 42rem;
+    margin-top: 2.25rem;
+  }
+  .uses {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 1.25rem;
+  }
+  .use {
+    padding-left: 1.5rem;
+  }
+  .use:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .uses__note {
+    text-align: left;
   }
   .head__lede {
     margin-top: 1rem;
@@ -1603,23 +1640,6 @@ html:not(.js) .term__panel + .term__panel {
   }
 }
 @media (max-width: 46rem) {
-  .proof {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 1.4rem;
-  }
-  .proof dd {
-    font-size: 2.2rem;
-  }
-  .proof__item {
-    padding-left: 1.5rem;
-  }
-  .proof__item:nth-child(odd) {
-    padding-left: 0;
-    border-left: 0;
-  }
-  .proof__source {
-    text-align: left;
-  }
   .fine__list {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1650,6 +1670,20 @@ html:not(.js) .term__panel + .term__panel {
   .facts,
   .budget__legend {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .uses {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .use {
+    padding: 0.9rem 0;
+    border-left: 0;
+  }
+  .use:first-child {
+    padding-top: 0;
+  }
+  .use + .use {
+    border-top: 1px solid var(--line);
   }
   .budget__head {
     flex-direction: column;
