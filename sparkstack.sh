@@ -598,7 +598,7 @@ User=$user
 Group=$group
 Environment="HOME=$home"
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-WorkingDirectory="$ROOT"
+WorkingDirectory=$ROOT
 ExecStart="$ROOT/sparkstack.sh" up
 ExecStop="$ROOT/sparkstack.sh" down
 TimeoutStartSec=600
