@@ -180,7 +180,7 @@ services:
     restart: unless-stopped
 
   dozzle:               # live container logs, profile: status
-    image: amir20/dozzle:v11.4.3
+    image: amir20/dozzle:v11.6.3
     profiles: ["status"]
     networks: [sparkstack]
     ports: ["9197:8080"]
@@ -205,7 +205,7 @@ services:
   prometheus:
     profiles: ["status"]
     labels: ["sparkstack=true"]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     networks: [sparkstack]
     # Strata runs on the host (not a container); host-gateway reaches its :9193.
     extra_hosts: ["host.docker.internal:host-gateway"]
@@ -223,7 +223,7 @@ services:
   grafana:
     profiles: ["status"]
     labels: ["sparkstack=true"]
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.3
     networks: [sparkstack]
     ports: ["9200:3000"]
     environment:
@@ -241,7 +241,7 @@ services:
   node-exporter:
     profiles: ["status"]
     labels: ["sparkstack=true"]
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.13.1
     networks: [sparkstack]
     pid: host
     volumes:
