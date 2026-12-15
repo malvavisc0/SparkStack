@@ -42,7 +42,8 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 ## Startup and caches
 
 - The first `up audio` is slow: WhisperX downloads its model, then later starts
-  are instant.
+  are instant. ZONOS3-Mini TTS starts in seconds, runs on CPU (~1.85 GB RAM, no
+  GPU memory), and has no CUDA graph warmup.
 - The first `up llm` takes ~2 minutes. Strata fills the GPU expert cache
   (~52 GiB) from the mmap'd model files; later starts are much faster. The chat
   service is a host process (Strata profile `sparkstack`), not a container:
@@ -102,8 +103,11 @@ The log is written to `data/watchdog.log`.
 
 ## Troubleshooting
 
-- **TTS returns 503** — the model is still loading; watch the status card turn
-  green.
+- **TTS is unreachable or returns 503** — the container is still starting; check
+  `curl http://localhost:9192/v2/health` and the status card.
+- **TTS returns 422** — remove VoiceDesign-era fields (`speed`, `instruct`,
+  `response_format: mp3`) and use `wav`/`pcm`; see
+  [text-to-speech-api.md](text-to-speech-api.md).
 - **A status card is red** — the service is down, or its profile is not started
   (expected for `vision`/`audio` unless you started them).
 - **First request is slow on every service** — lazy initialization (CUDA graphs,

@@ -115,7 +115,7 @@ fetch_source() {
 # ───────────────────────────── layout ─────────────────────────────
 # Everything the stack needs lives inside the project folder. This creates the tree;
 # models are downloaded into it by ./sparkstack.sh download (incl. the TTS model) and
-# by WhisperX on its first run. config/tts/ (server script + voices) is committed.
+# by WhisperX on its first run. config/tts/ holds the TTS voice aliases.
 prepare_layout() {
   log "creating folder layout"
   mkdir -p "$ROOT/models/strata" "$ROOT/models/d1-2B" \
@@ -164,8 +164,14 @@ download_models() { # group: all|llm|image|utility|audio
   esac
   case "$group" in
     all|audio)
-      # downloaded into Qwen3-TTS-VoiceDesign/ — the directory name the compose mount expects
-      dl Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign "$MODELS_DIR/tts/Qwen3-TTS-VoiceDesign" ;;
+      # ZONOS3-Mini native ggml server (CPU-only): mixed Q4_0-expert/Q8_0-mixer
+      # backbone, default keep2 decoder, companion files and default voices.
+      # The directory name is the compose mount for models/tts/ZONOS3-Mini/gguf.
+      local tts_dir="$MODELS_DIR/tts/ZONOS3-Mini"
+      dl Zyphra/ZONOS3-Mini "$tts_dir" \
+         gguf/backbone-ptq.gguf gguf/zac-keep2.gguf \
+         gguf/spk-encoder.gguf gguf/steer.gguf
+      dl Zyphra/ZONOS3-Mini "$tts_dir" --include 'gguf/voices/*' ;;
   esac
   verify_models "$group"
 }
@@ -202,7 +208,15 @@ verify_models() { # group
   esac
   case "$group" in
     all|audio)
-      files+=(tts/Qwen3-TTS-VoiceDesign/model.safetensors) ;;
+      files+=(
+        tts/ZONOS3-Mini/gguf/backbone-ptq.gguf
+        tts/ZONOS3-Mini/gguf/zac-keep2.gguf
+        tts/ZONOS3-Mini/gguf/spk-encoder.gguf
+        tts/ZONOS3-Mini/gguf/steer.gguf
+        tts/ZONOS3-Mini/gguf/voices/English/Imogen_en-British_F_1.embedding.npy
+        tts/ZONOS3-Mini/gguf/voices/German/Liesel_de_F_1.embedding.npy
+        tts/ZONOS3-Mini/gguf/voices/Spanish/Ximena_es_F_1.embedding.npy
+      ) ;;
   esac
   for name in "${files[@]}"; do
     if [ ! -f "$MODELS_DIR/$name" ]; then
@@ -415,8 +429,8 @@ post_json() { # port path json -> prints response body
 test_service() { # name  — runs one check; records failure
   local name="$1"
   case "$name" in
-    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-voicedesign|status|prometheus|grafana|gpu-exporter) ;;
-    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-voicedesign|status|prometheus|grafana|gpu-exporter)" ;;
+    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-zonos3|status|prometheus|grafana|gpu-exporter) ;;
+    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-zonos3|status|prometheus|grafana|gpu-exporter)" ;;
   esac
   if [ "$name" = "llm-strata" ]; then
     if ! strata_running; then
@@ -535,13 +549,16 @@ check_whisper-x() {
  && echo "    whisper-x: /health ok (cuda, whisper-large-v3)"
 }
 
-# tts-voicedesign: health + a short synthesis (warms CUDA graph capture — the
-# expensive first-request path this service exists to hide)
-check_tts-voicedesign() {
-  local port bytes
-  port="$(svc_port tts-voicedesign 8000)" && curl -fsS -m 300 "http://localhost:$port/health" >/dev/null \
- && bytes="$(curl -fsS -m 300 -H 'Content-Type: application/json' -d '{"model":"voicedesign","input":"warmup","voice":"vd_british_male"}' "http://localhost:$port/v1/audio/speech" | wc -c)" \
- && echo "    tts-voicedesign: synthesized ${bytes} bytes of audio"
+# tts-zonos3: health + a short real synthesis through the OpenAI-compatible
+# route (44.1 kHz mono WAV, CPU-only)
+check_tts-zonos3() {
+  local port voice_id bytes
+  port="$(svc_port tts-zonos3 8000)" \
+ && curl -fsS -m 30 "http://localhost:$port/v2/health" >/dev/null \
+ && voice_id="$(curl -fsS -m 30 "http://localhost:$port/v2/speakers" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(s["id"] for s in d["speakers"] if s.get("original_name") == "Imogen_en-British_F_1.wav"))')" \
+ && [ -n "$voice_id" ] \
+ && bytes="$(curl -fsS -m 300 -H 'Content-Type: application/json' -d "{\"model\":\"zonos3\",\"input\":\"SparkStack warmup.\",\"voice\":\"$voice_id\",\"language\":\"en_gb\",\"response_format\":\"wav\"}" "http://localhost:$port/v1/audio/speech" | python3 -c 'import struct,sys; d=sys.stdin.buffer.read(); assert d[:4] == b"RIFF" and d[8:12] == b"WAVE", "not WAV"; i = d.find(b"fmt "); fmt, ch, rate, br, al, bits = struct.unpack_from("<HHIIHH", d, i + 8); assert (ch, rate, bits) == (1, 44100, 16), (ch, rate, bits); assert len(d) > 44100, len(d); print(len(d))')" \
+ && echo "    tts-zonos3: /v2/health ok, synthesized ${bytes} bytes of 44.1 kHz mono 16-bit WAV"
 }
 
 # status: gatus dashboard
@@ -556,7 +573,7 @@ cmd_test() {
   ensure_env
   TEST_SKIPPED=0
   local svc
-  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x tts-voicedesign status prometheus grafana gpu-exporter; do
+  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x tts-zonos3 status prometheus grafana gpu-exporter; do
     test_service "$svc" || true
   done
   if [ "$TEST_FAILURES" -gt 0 ]; then

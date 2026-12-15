@@ -133,7 +133,7 @@
                 <li class="svc">
                   <span class="svc__port">:9192</span>
                   <span class="svc__name">Text-to-speech</span>
-                  <span class="svc__meta">Qwen3-TTS · 4.3 GB</span>
+                  <span class="svc__meta">ZONOS3 · 1.85 GB RAM</span>
                   <span class="led led--cold" aria-hidden="true"></span>
                 </li>
                 <li class="svc">
@@ -168,7 +168,7 @@
           <li class="use">
             <p class="use__kicker">Voice</p>
             <h3 class="use__title">Transcribe and speak</h3>
-            <p class="use__text">Speaker-labelled transcripts, then narration in ten voices — both cold until needed.</p>
+            <p class="use__text">Speaker-labelled transcripts, then narration in 27 voices — both cold until needed.</p>
           </li>
         </ul>
         <p class="uses__note"><span class="uses__metric">50–70 tok/s</span> single stream on the Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">evidence in the docs <span aria-hidden="true">→</span></a></p>
@@ -241,8 +241,8 @@
             <tr role="row">
               <td class="manifest__port" role="cell">:9192</td>
               <th class="manifest__service" scope="row" role="rowheader">Text-to-speech</th>
-              <td class="manifest__model" role="cell">Qwen3-TTS VoiceDesign <span>· 10 voices</span></td>
-              <td class="num" role="cell">~4.3 GB</td>
+              <td class="manifest__model" role="cell">ZONOS3-Mini <span>· 27 voices, CPU-only</span></td>
+              <td class="num" role="cell">~1.85 GB</td>
               <td class="end" role="cell"><span class="tag tag--cold">Cold</span></td>
             </tr>
           </tbody>
@@ -351,7 +351,7 @@
             <p class="card__meta"><span class="card__no">:9192</span><span class="card__profile card__profile--cold"><span class="led led--cold" aria-hidden="true"></span>Cold</span></p>
             <h3 class="card__title">Text-to-speech</h3>
             <p class="card__route">POST /v1/audio/speech</p>
-            <p class="card__fact">10 preset voices at 24&nbsp;kHz. 41.5&nbsp;s of audio rendered in 23.9&nbsp;s.</p>
+            <p class="card__fact">27 preset voices at 44.1&nbsp;kHz. CPU-only, about 2.3× real time, no GPU memory.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/text-to-speech-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: text to speech</span></a>
           </li>
           <li class="card">
@@ -580,7 +580,7 @@ cp .env.example .env</code></pre>
                 <li class="status__on">Dozzle</li>
                 <li class="status__cold">FLUX.3 image</li>
                 <li class="status__cold">WhisperX</li>
-                <li class="status__cold">Qwen3-TTS</li>
+                <li class="status__cold">ZONOS3-Mini</li>
               </ul>
             </figure>
             <p class="step__text">The status page after install, simplified: chat, utility and status are serving. Images and speech stay cold until you run <code>./sparkstack.sh up vision audio</code>.</p>

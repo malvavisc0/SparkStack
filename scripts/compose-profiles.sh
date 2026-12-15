@@ -6,7 +6,7 @@
 compose_services_for() {
   case "$1" in
     vision)  echo "image-flux3" ;;
-    audio)   echo "whisper-x tts-voicedesign" ;;
+    audio)   echo "whisper-x tts-zonos3" ;;
     utility) echo "d1-decide embeddings reranker" ;;
     status)  echo "status dozzle prometheus grafana node-exporter gpu-exporter" ;;
     tools)   echo "tools" ;;

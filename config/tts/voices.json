@@ -1,0 +1,139 @@
+{
+  "voices": {
+    "imogen": {
+      "speaker": "Imogen_en-British_F_1.wav",
+      "language": "en_gb",
+      "label": "Imogen — English (British), female"
+    },
+    "rupert": {
+      "speaker": "Rupert_en-British_M_1.wav",
+      "language": "en_gb",
+      "label": "Rupert — English (British), male"
+    },
+    "cillian": {
+      "speaker": "Cillian_en-Irish_M_1.wav",
+      "language": "en_gb",
+      "label": "Cillian — English (Irish), male"
+    },
+    "savannah": {
+      "speaker": "Savannah_en-American_F_1.mp3",
+      "language": "en_us",
+      "label": "Savannah — English (American), female"
+    },
+    "wyatt": {
+      "speaker": "Wyatt_en-American_M_1.ogg",
+      "language": "en_us",
+      "label": "Wyatt — English (American), male"
+    },
+    "jett": {
+      "speaker": "Jett_en-energetic_M_1.wav",
+      "language": "en_us",
+      "label": "Jett — English (American), energetic male"
+    },
+    "thaddeus": {
+      "speaker": "Thaddeus_en-announcervoice_M_1.mp3",
+      "language": "en_us",
+      "label": "Thaddeus — English (American), announcer male"
+    },
+    "willow": {
+      "speaker": "Willow_en-asrm_F_1.wav",
+      "language": "en_us",
+      "label": "Willow — English (American), soft female"
+    },
+    "morgana": {
+      "speaker": "Morgana_en-witch_F_1.mp3",
+      "language": "en_us",
+      "label": "Morgana — English, theatrical female"
+    },
+    "sakura": {
+      "speaker": "Sakura_en-anime_F_1.wav",
+      "language": "en_us",
+      "label": "Sakura — English, anime-style female"
+    },
+    "liesel": {
+      "speaker": "Liesel_de_F_1.mp3",
+      "language": "de",
+      "label": "Liesel — German, female"
+    },
+    "wolfgang": {
+      "speaker": "Wolfgang_de_M_1.mp3",
+      "language": "de",
+      "label": "Wolfgang — German, male"
+    },
+    "ximena": {
+      "speaker": "Ximena_es_F_1.wav",
+      "language": "es",
+      "label": "Ximena — Spanish, female"
+    },
+    "rodrigo": {
+      "speaker": "Rodrigo_es_M_1.wav",
+      "language": "es",
+      "label": "Rodrigo — Spanish, male"
+    },
+    "gaspard": {
+      "speaker": "Gaspard_fr_M_1.mp3",
+      "language": "fr_fr",
+      "label": "Gaspard — French, male"
+    },
+    "ginevra": {
+      "speaker": "Ginevra_it_F_1.mp3",
+      "language": "it",
+      "label": "Ginevra — Italian, female"
+    },
+    "lorenzo": {
+      "speaker": "Lorenzo_it_M_1.mp3",
+      "language": "it",
+      "label": "Lorenzo — Italian, male"
+    },
+    "leonor": {
+      "speaker": "Leonor_pt_F_1.wav",
+      "language": "pt_br",
+      "label": "Leonor — Portuguese, female"
+    },
+    "thiago": {
+      "speaker": "Thiago_pt_M_1.wav",
+      "language": "pt_br",
+      "label": "Thiago — Portuguese, male"
+    },
+    "minjun": {
+      "speaker": "Minjun_ko_M_1.wav",
+      "language": "ko",
+      "label": "Minjun — Korean, male"
+    },
+    "seoyeon": {
+      "speaker": "Seoyeon_ko_F_1.wav",
+      "language": "ko",
+      "label": "Seoyeon — Korean, female"
+    },
+    "haoran": {
+      "speaker": "Haoran_zh-energetic_M_1.mp3",
+      "language": "cmn",
+      "label": "Haoran — Mandarin, energetic male"
+    },
+    "meilin": {
+      "speaker": "Meilin_zh-energetic_F_1.wav",
+      "language": "cmn",
+      "label": "Meilin — Mandarin, energetic female"
+    },
+    "ananya": {
+      "speaker": "Ananya_hi_F_1.wav",
+      "language": "hi",
+      "label": "Ananya — Hindi, female"
+    },
+    "arjun": {
+      "speaker": "Arjun_hi_M_1.wav",
+      "language": "hi",
+      "label": "Arjun — Hindi, male"
+    },
+    "chaitanya": {
+      "speaker": "Chaitanya_te_M_1.wav",
+      "language": "te",
+      "label": "Chaitanya — Telugu, male"
+    },
+    "sravya": {
+      "speaker": "Sravya_te_F_1.wav",
+      "language": "te",
+      "label": "Sravya — Telugu, female"
+    }
+  }
+}

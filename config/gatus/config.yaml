@@ -49,9 +49,9 @@ endpoints:
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
 
-  - name: Qwen3-TTS
+  - name: ZONOS3-Mini
     group: apis
-    url: "http://tts-voicedesign:8000/health"
+    url: "http://tts-zonos3:8000/v2/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]

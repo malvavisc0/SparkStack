@@ -14,7 +14,7 @@ your LAN — agents, apps, other machines — are its clients:
 | `:9198` | `POST /v1/rerank` | cross-encoder reranking | [reranking](docs/reranking-api.md) |
 | `:9196` | `POST /v1/images/generations` | FLUX.3 image generation + editing | [images](docs/image-api.md) |
 | `:9191` | `POST /transcribe` | speech-to-text | [speech-to-text](docs/speech-to-text-api.md) |
-| `:9192` | `POST /v1/audio/speech` | text-to-speech, 10 voices | [text-to-speech](docs/text-to-speech-api.md) |
+| `:9192` | `POST /v1/audio/speech` | text-to-speech, 27 voices | [text-to-speech](docs/text-to-speech-api.md) |
 | `:9190` | browser | status dashboard | [monitoring](docs/metrics.md) |
 | `:9197` | browser | container logs | — |
 | `:9199` | browser | Prometheus metrics | [metrics](docs/metrics.md) |
@@ -66,8 +66,8 @@ Docker images). `install` checks the tooling and installs `uv` if needed.
    ```
 
 `install` downloads the models (chat via `scripts/strata-install.sh`, pinned by
-`STRATA_REF`; ~13 GB for the other services), builds the llama.cpp and
-stable-diffusion.cpp images for the GB10 GPU, starts everything and prints the
+`STRATA_REF`; ~10 GB for the other services), builds the llama.cpp,
+stable-diffusion.cpp and ZONOS3-Mini images, starts everything and prints the
 endpoint map. Once it finishes, open `http://spark:9190`
 — all cards green means healthy. Replace `spark` with the LAN address printed by
 `./sparkstack.sh server`. After the first `install` or `up`, run
@@ -123,7 +123,7 @@ source repository, with the full license and per-file breakdown, is in
 | Reranking | Qwen3-Reranker-0.6B Q8_0 | ~610 MB | [Qwen3-Reranker](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |
 | Images | FLUX.3 Image Klein Q8_0 + Qwen3-VL-4B text encoder + VAE | ~11 GB | [FLUX.3](https://huggingface.co/unsloth/flux-3-image-klein-GGUF) · [Qwen3-VL](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF) · [VAE](https://huggingface.co/black-forest-labs/flux-3-image-klein) |
 | Speech-to-text | Whisper large-v3 + pyannote speaker-diarization-3.1 | ~3 GB | [Whisper](https://huggingface.co/Systran/faster-whisper-large-v3) · [pyannote](https://huggingface.co/pyannote/speaker-diarization-3.1) |
-| Text-to-speech | Qwen3-TTS-12Hz-1.7B-VoiceDesign | ~4.3 GB | [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) |
+| Text-to-speech | ZONOS3-Mini ggml Q4_0/Q8_0 PTQ | ~1.1 GB model, ~1.85 GB RAM (CPU-only) | [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) |
 | Hires upscaler (optional) | RealESRGAN_x4 | 64 MB | [Real-ESRGAN](https://huggingface.co/ai-forever/Real-ESRGAN) |
 
 FLUX.3 and pyannote are gated: accept their terms with the same HF account as

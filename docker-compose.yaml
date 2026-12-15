@@ -135,36 +135,42 @@ services:
       - ./data/whisper-data/torch:/root/.cache/torch
     <<: *gpu
 
-  tts-voicedesign:
-    image: martinb78/faster-qwen3-tts-dgx-spark:v6.15.0
+  tts-zonos3:
     profiles: ["audio"]
+    labels: ["sparkstack=true"]   # visible in dozzle (see x-gpu note)
+    build:
+      context: .
+      dockerfile: docker/tts-zonos3/Dockerfile
+      args: { ZONOS3_REF: "${ZONOS3_REF:-77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74}" }
+    image: sparkstack-tts-zonos3:latest
     networks: [sparkstack]
     restart: unless-stopped
     ports: ["9192:8000"]
-    environment:
-      - NVIDIA_VISIBLE_DEVICES=all
     volumes:
-      - ./models/tts/Qwen3-TTS-VoiceDesign:/models/Qwen3-TTS-VoiceDesign:ro
-      - ./config/tts:/config:rw
-    # image has no entrypoint, so no bash -c wrapper needed
+      - ./models/tts/ZONOS3-Mini/gguf:/models:ro
+    # CPU-only inference: ~1.85 GB RAM, no GPU memory, 44.1 kHz mono WAV.
+    # Keep the auditioned configuration: mixed Q4_0-expert/Q8_0-mixer PTQ
+    # backbone + default keep2 decoder + default voices.
     command:
-      - python3
-      - /config/run_voicedesign_server.py
-      - --model
-      - /models/Qwen3-TTS-VoiceDesign
-      - --voices
-      - /config/voicedesign_voices.json
+      - /usr/local/bin/zonos3-server
+      - /models/backbone-ptq.gguf
+      - --cpu
+      - --host
+      - 0.0.0.0
       - --port
       - "8000"
-      - --max-seq-len
-      - "2048"
+      - --tts-default-voices-dir
+      - /models/voices
+      - --batch
+      - "2"
+      - --max
+      - "2000"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/v2/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 120s
-    <<: *gpu
+      start_period: 60s
 
   status:
     # no shell in the gatus image → no CMD healthcheck; the dashboard's own cards

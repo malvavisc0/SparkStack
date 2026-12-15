@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Generate speech with the SparkStack Qwen3-TTS service."""
+"""Generate speech with the SparkStack ZONOS3-Mini TTS service."""
 
 import argparse
+import json
 import os
 import struct
 import sys
@@ -12,27 +13,41 @@ from typing import Any
 from client_support import fail, request_bytes, request_json
 
 DEFAULT_API = os.environ.get("SPARKSTACK_TTS_URL", "http://localhost:9192")
-LANGUAGES: tuple[str, ...] = (
-    "auto",
-    "chinese",
-    "english",
-    "french",
-    "german",
-    "italian",
-    "japanese",
-    "korean",
-    "portuguese",
-    "russian",
-    "spanish",
+DEFAULT_VOICE = os.environ.get("SPARKSTACK_TTS_VOICE", "imogen")
+VOICES_FILE = Path(__file__).resolve().parent.parent / "config" / "tts" / "voices.json"
+
+SERVER_LANGUAGES = (
+    "en_us", "en_gb", "fr_fr", "de", "es", "it", "pt_br", "ja", "cmn", "ko",
+    "ar", "bn", "bg", "cs", "da", "nl", "fi", "ka", "el", "gu", "he", "hi",
+    "hu", "id", "kn", "ms", "ml", "mr", "no", "or", "pl", "pa", "ro", "ru",
+    "sk", "sv", "tl", "ta", "te", "th", "tr", "uk", "ur", "vi",
 )
+LANGUAGE_ALIASES = {
+    "en": "en_us", "en-us": "en_us", "english": "en_us",
+    "en-gb": "en_gb", "british": "en_gb", "uk": "en_gb",
+    "de": "de", "de-de": "de", "german": "de", "deutsch": "de",
+    "es": "es", "es-es": "es", "spanish": "es", "espanol": "es", "español": "es",
+    "fr": "fr_fr", "fr-fr": "fr_fr", "french": "fr_fr",
+    "it": "it", "it-it": "it", "italian": "it",
+    "pt": "pt_br", "pt-br": "pt_br", "portuguese": "pt_br",
+    "ja": "ja", "ja-jp": "ja", "japanese": "ja",
+    "ko": "ko", "ko-kr": "ko", "korean": "ko",
+    "zh": "cmn", "zh-cn": "cmn", "chinese": "cmn", "mandarin": "cmn",
+    "ru": "ru", "ru-ru": "ru", "russian": "ru",
+    "ar": "ar", "arabic": "ar", "hi": "hi", "hindi": "hi",
+    "te": "te", "telugu": "te",
+}
 
 
 def canonical_language(value: str) -> str | None:
-    """Return the server language name, or None when unsupported."""
+    """Return a ZONOS3 language code, or None when unsupported."""
     name = value.strip().lower()
-    if name not in LANGUAGES:
-        return None
-    return "auto" if name == "auto" else name.title()
+    if name in LANGUAGE_ALIASES:
+        return LANGUAGE_ALIASES[name]
+    normalized = name.replace("-", "_")
+    if normalized in SERVER_LANGUAGES:
+        return normalized
+    return None
 
 
 def wav_info(data: bytes) -> tuple[int, int, int, float] | None:
@@ -72,29 +87,107 @@ def default_out(response_format: str) -> Path:
     return Path(f"speech-{stamp}.{response_format}")
 
 
+def load_voices() -> dict[str, dict[str, str]]:
+    """Load the friendly voice aliases from config/tts/voices.json."""
+    try:
+        raw = json.loads(VOICES_FILE.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"cannot read voice aliases {VOICES_FILE}: {error}")
+    voices = raw.get("voices") if isinstance(raw, dict) else None
+    if not isinstance(voices, dict):
+        fail(f"invalid voice aliases file: {VOICES_FILE}")
+    return voices
+
+
+def fetch_speakers(base: str, timeout: float) -> list[dict[str, Any]]:
+    """Return the default and session speakers known to the service."""
+    data = request_json(base + "/v2/speakers", method="GET", timeout=timeout)
+    speakers = data.get("speakers") if isinstance(data, dict) else None
+    if not isinstance(speakers, list):
+        fail("the service returned an invalid /v2/speakers response")
+    return speakers
+
+
+def resolve_voice(
+    base: str,
+    voice: str,
+    timeout: float,
+) -> tuple[dict[str, Any], str, str]:
+    """Resolve an alias or speaker id to (speaker, default language, label)."""
+    speakers = fetch_speakers(base, timeout)
+    voices = load_voices()
+    by_id = {speaker.get("id"): speaker for speaker in speakers}
+    if voice in voices:
+        spec = voices[voice]
+        match = next(
+            (s for s in speakers if s.get("original_name") == spec.get("speaker")),
+            None,
+        )
+        if match is None:
+            fail(
+                f"voice alias '{voice}' needs {spec.get('speaker')}, which this "
+                "service did not load — check the TTS model download"
+            )
+        return (
+            match,
+            str(spec.get("language") or "en_us"),
+            str(spec.get("label") or voice),
+        )
+    if voice in by_id:
+        speaker = by_id[voice]
+        language = "en_us"
+        for spec in voices.values():
+            if spec.get("speaker") == speaker.get("original_name"):
+                language = str(spec.get("language") or language)
+                break
+        return speaker, language, str(speaker.get("label") or voice)
+    aliases = ", ".join(sorted(voices))
+    fail(
+        f"unknown voice '{voice}'. Use an alias ({aliases}) or a speaker id from "
+        f"{base}/v2/speakers; run --list-voices to see the mapping."
+    )
+
+
+def print_voices(base: str, timeout: float) -> None:
+    """Print friendly voice aliases resolved against the running service."""
+    speakers = fetch_speakers(base, timeout)
+    voices = load_voices()
+    by_name = {speaker.get("original_name"): speaker for speaker in speakers}
+    print(f"{'alias':10}  {'language':5}  {'speaker id':25}  label")
+    for alias in sorted(voices):
+        spec = voices[alias]
+        speaker = by_name.get(spec.get("speaker"))
+        speaker_id = speaker.get("id") if speaker else "(not loaded)"
+        print(
+            f"{alias:10}  {spec.get('language', ''):8}  {speaker_id:25}  "
+            f"{spec.get('label', alias)}"
+        )
+
+
 def main() -> None:
     """Parse options and generate the speech file."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("text", nargs="?", help='text to speak; use "-" for stdin')
     parser.add_argument("--text-file", type=Path)
-    parser.add_argument("--voice", default="vd_british_male")
+    parser.add_argument("--voice", default=DEFAULT_VOICE)
     parser.add_argument(
         "--format",
         default="wav",
-        choices=("wav", "mp3", "pcm", "zip"),
+        choices=("wav", "pcm"),
         dest="response_format",
-    )
-    parser.add_argument("--speed", type=float, default=1.0)
-    parser.add_argument(
-        "--instruct",
-        help="voice direction, for example 'speak slowly and warmly'",
+        help="wav (16-bit PCM WAV) or pcm (raw float32 mono at 44.1 kHz)",
     )
     parser.add_argument(
         "--language",
-        help="auto, Chinese, English, French, German, Italian, Japanese, "
-        "Korean, Portuguese, Russian or Spanish",
+        help="language code or name (default: from the voice alias; e.g. "
+        "en_gb, en_us, de, es, fr_fr, it, pt_br, ja, cmn, ko)",
     )
-    parser.add_argument("--max-new-tokens", type=int)
+    parser.add_argument(
+        "--max-new-tokens",
+        type=int,
+        help="frame budget (server max 2000)",
+    )
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--list-voices", action="store_true")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--api", default=DEFAULT_API, help="service base URL")
@@ -103,13 +196,7 @@ def main() -> None:
 
     base = args.api.rstrip("/")
     if args.list_voices:
-        voices: list[str] = request_json(
-            base + "/speakers",
-            method="GET",
-            timeout=args.timeout,
-        )
-        for voice in voices:
-            print(voice)
+        print_voices(base, args.timeout)
         return
     if args.text_file:
         try:
@@ -122,22 +209,26 @@ def main() -> None:
         text = args.text
     if not text or not text.strip():
         parser.error("provide text, --text-file, or text on stdin")
-    language = canonical_language(args.language) if args.language else None
-    if args.language and language is None:
-        parser.error(f"unsupported language: {args.language}")
+
+    speaker, default_language, label = resolve_voice(base, args.voice, args.timeout)
+    if args.language:
+        language = canonical_language(args.language)
+        if language is None:
+            parser.error(f"unsupported language: {args.language}")
+    else:
+        language = default_language
 
     payload: dict[str, Any] = {
+        "model": "zonos3",
         "input": text,
-        "voice": args.voice,
+        "voice": speaker["id"],
+        "language": language,
         "response_format": args.response_format,
-        "speed": args.speed,
     }
-    if language:
-        payload["language"] = language
-    if args.instruct:
-        payload["instruct"] = args.instruct
     if args.max_new_tokens is not None:
-        payload["max_new_tokens"] = args.max_new_tokens
+        payload["max_tokens"] = args.max_new_tokens
+    if args.seed is not None:
+        payload["seed"] = args.seed
 
     started = time.monotonic()
     data = request_bytes(
@@ -150,8 +241,8 @@ def main() -> None:
     info = wav_info(data) if args.response_format == "wav" else None
     if args.response_format == "wav" and (not info or info[3] <= 0):
         fail(
-            "the service returned empty audio; check the voice name and "
-            "--language (use English, German, Spanish, ...)"
+            "the service returned empty audio; check the voice and --language "
+            "(use --list-voices for the available voices)"
         )
 
     out = args.out or default_out(args.response_format)
@@ -159,11 +250,15 @@ def main() -> None:
         out = out.with_suffix("." + args.response_format)
     out.write_bytes(data)
 
-    details = [f"{len(data)} bytes", f"{elapsed:.2f}s render"]
+    details = [f"{len(data)} bytes", f"{elapsed:.2f}s render", label]
     if info:
         rate, channels, bits, duration = info
         details.insert(0, f"{duration:.2f}s audio")
         details.append(f"{rate} Hz, {channels} ch, {bits} bit")
+    elif args.response_format == "pcm" and data:
+        duration = len(data) / (44100 * 4)
+        details.insert(0, f"{duration:.2f}s audio")
+        details.append("44100 Hz, raw float32")
     print(f"saved {out} ({', '.join(details)})")
 
 

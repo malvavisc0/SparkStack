@@ -18,7 +18,7 @@ loads its models lazily into `data/whisper-data`.
 | Image VAE | **FLUX.3 `ae.safetensors`** | 336 MB; decodes the FLUX latents | FLUX Kommunity License (gated) | [black-forest-labs/flux-3-image-klein](https://huggingface.co/black-forest-labs/flux-3-image-klein) |
 | Speech-to-text (`audio`, :9191) | **Whisper large-v3** | 1.55B, CTranslate2, ~2.9 GB; multilingual ASR with word timings | MIT (Systran) | [Systran/faster-whisper-large-v3](https://huggingface.co/Systran/faster-whisper-large-v3) |
 | Speaker diarization | **pyannote speaker-diarization-3.1** | segmentation-3.0 + WeSpeaker ResNet34, ~32 MB; speaker labels | MIT (gated) | [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) |
-| Text-to-speech (`audio`, :9192) | **Qwen3-TTS-12Hz-1.7B-VoiceDesign** | 1.9B, ~4.3 GB; 10 preset voices plus inline voice design | Apache-2.0 | [Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) |
+| Text-to-speech (`audio`, :9192) | **ZONOS3-Mini** (ggml PTQ) | 0.8B total / ~100M active; mixed Q4_0-expert/Q8_0-mixer backbone + default keep2 decoder, ~1.1 GB on disk, ~1.85 GB RAM, CPU-only; 27 preset voices, 44.1 kHz mono, 43 languages | Apache-2.0 weights, MIT runtime | [Zyphra/ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) |
 | Hires upscaler (optional) | **RealESRGAN_x4** | 64 MB; default for the `hires` route | BSD-3-Clause | [ai-forever/Real-ESRGAN](https://huggingface.co/ai-forever/Real-ESRGAN) |
 
 Footprints are on-disk sizes. The chat model downloads ~128 GB (source GGUFs +
@@ -38,22 +38,23 @@ Designed and budgeted for the DGX Spark (GB10, 128 GB unified memory, `sm_121`).
 The chat model (Flash-Next on Strata) is the memory anchor: ~68 GB of weights
 mapped in place (`--mmap-experts`, no second copy) plus a streaming int8 KV
 cache (~3.6 GB at 262K), ~75 GB resident. The ship set is chat + utility +
-status (~95 GB); vision and audio are cold profiles (another ~25 GB) started on
-demand. The watchdog described in [operations.md](operations.md) sheds vision,
-then audio, then the chat model — last — when available memory falls below
-3 GiB.
+status (~95 GB); vision and audio are cold profiles (budgeted at another ~25 GB)
+started on demand. ZONOS3-Mini TTS runs CPU-only (~1.85 GB RAM, no GPU memory),
+so speech no longer competes with image generation for GPU memory. The watchdog
+described in [operations.md](operations.md) sheds vision, then audio, then the
+chat model — last — when available memory falls below 3 GiB.
 
 ## Storage layout
 
 `models/` holds the weights: `models/strata/` (chat, installed by
-`scripts/strata-install.sh`) and the service groups below (~13 GB beyond the
+`scripts/strata-install.sh`) and the service groups below (~10 GB beyond the
 chat model). It is git-ignored and includes the `flux3/loras/` and
 `flux3/upscalers/` add-on directories. `data/` holds the Whisper cache, the
 Strata benchmark evidence, the Prometheus token file, the watchdog log and the
-GPU textfile; it is also git-ignored. `config/` holds the dashboards, TTS
-server and voices, diffusion presets, prompt templates, Prometheus and Grafana
+GPU textfile; it is also git-ignored. `config/` holds the dashboards, TTS voice
+aliases, diffusion presets, prompt templates, Prometheus and Grafana
 configuration and is committed. `.env` holds your tokens (and the `STRATA_REF`
-pin) and is git-ignored.
+and `ZONOS3_REF` pins) and is git-ignored.
 
 ## Download groups
 
@@ -62,7 +63,7 @@ pin) and is git-ignored.
 ./sparkstack.sh download llm      # chat: Strata terminal, engine, Flash-Next model
 ./sparkstack.sh download image    # FLUX.3, text encoder, VAE
 ./sparkstack.sh download utility  # decisions, embeddings, reranker
-./sparkstack.sh download audio    # Qwen3-TTS
+./sparkstack.sh download audio    # ZONOS3-Mini TTS (ggml backbone, decoder, voices)
 ```
 
 `download` verifies the files each service references and fails with the missing
