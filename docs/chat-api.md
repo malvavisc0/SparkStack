@@ -8,11 +8,11 @@ Strata's checks); MTP speculative decoding is on. The API is OpenAI-compatible
 (and Anthropic-compatible at `/v1/messages`), accepts text and images, supports
 tool calling, and returns reasoning separately from the answer.
 
-The service is configured with a 512K context window (524,288 tokens) using
-YaRN RoPE scaling (`--rope-scaling yarn --rope-scale 2`). Qwen4's native trained
+The service is configured with a 384K context window (393,216 tokens) using
+YaRN RoPE scaling (`--rope-scaling yarn --rope-scale 1.5`). Qwen4's native trained
 context is 262,144 tokens; the family supports up to 1M (`STRATA_CONTEXT=1048576`,
 roughly 24 GiB of slot sessions for two slots). Set `STRATA_CONTEXT` in `.env`
-and re-run `scripts/strata-install.sh` to change it. Because 512K+ extrapolates
+and re-run `scripts/strata-install.sh` to change it. Because 384K+ extrapolates
 beyond the trained window, spot-check long documents for degradation. Thinking
 defaults to `high` effort. Qwen4-35B-A3B reads prompts much faster than the
 previous 125B model and keeps all its experts resident in the GPU cache, which
@@ -96,35 +96,35 @@ The 200-token wall times include short-prompt prefill and HTTP overhead; the
 engine's own decode log reports 73.7–78.8 tokens/s across four runs, with
 70.6 tokens/s over a 409-token answer.
 
-The parked conversation cache is capped at `STRATA_CONVERSATION_CACHE_MIB=2048`;
+The parked conversation cache is capped at `STRATA_CONVERSATION_CACHE_MIB=4096`;
 repeated prompts still hit it and the engine's prefix cache returns them almost
-instantly.
+instantly. Long agent threads that accumulate web/tool output can still outgrow
+the cap (~250k tokens); start a new chat rather than raising it further.
 
 ### Concurrency and cache
 
 The `sparkstack` profile serves Strata with `parallel=2` by default
-(`STRATA_PARALLEL` in `.env`, applied by `scripts/strata-install.sh`). At 512K
-context Strata allocates about 5.98 GiB of KV session memory per slot, so 2
-slots take 11.96 GiB (at 256K it was 3.03 GiB/slot, 6.05 GiB total). In an
-earlier measurement with the full stack resident at 512K/`parallel=2`, four
-simultaneous short requests all finished in 4.41 s wall time with 13.8 GiB
-available at minimum. At
-256K, `parallel=2` took 5.86 s at 18.0 GiB available, while `parallel=4` took
-4.70 s at 10.8 GiB available. `parallel=2` keeps two conversations truly
-concurrent; raising `parallel=4` at 512K would need ~23.9 GiB of slot sessions
-and cut image/audio headroom substantially.
+(`STRATA_PARALLEL` in `.env`, applied by `scripts/strata-install.sh`). At the
+default 384K context Strata allocates about 4.49 GiB of KV session memory per
+slot, so 2 slots take ~8.97 GiB (at 512K it was 5.98 GiB/slot, 11.96 GiB total;
+at 256K it was 3.03 GiB/slot, 6.05 GiB total). In an earlier measurement with
+the full stack resident at 512K/`parallel=2`, four simultaneous short requests
+all finished in 4.41 s wall time with 13.8 GiB available at minimum. At 256K,
+`parallel=2` took 5.86 s at 18.0 GiB available, while `parallel=4` took 4.70 s
+at 10.8 GiB available. `parallel=2` keeps two conversations truly concurrent;
+raising `parallel=4` at 384K would need ~18 GiB of slot sessions and cut
+image/audio headroom substantially.
 
 Raise it for chat-heavy use with
 `strata profile set sparkstack parallel=4`, then restart chat
 (`strata runtime stop --profile sparkstack && ./sparkstack.sh up llm`), or set
 `STRATA_PARALLEL=4` before re-running the installer. Use `parallel=1` when image
-or audio work needs the extra ~6 GiB.
+or audio work needs the extra ~4.5 GiB.
 
-The 2 GiB parked-conversation cache was verified with two multi-turn tests:
-after a 14K-token first turn, the follow-up took ~0.22 s with 14,309 cached
-tokens; after a 42K-token first turn, the follow-up took ~0.21 s with 42,047
-cached tokens. Raising the cap is not needed for typical SMB threads and only
-reduces memory headroom.
+The parked-conversation cache (4 GiB cap) was verified with two multi-turn
+tests: after a 14K-token first turn, the follow-up took ~0.22 s with 14,309
+cached tokens; after a 42K-token first turn, the follow-up took ~0.21 s with
+42,047 cached tokens. Raising the cap above 4 GiB reduces memory headroom.
 
 ## Streaming
 
@@ -225,7 +225,7 @@ HTTP 401.
   description explicit and keep `tool_choice` at `auto` or `required`.
 - Images fail: send PNG or JPEG data URLs. The client sets the MIME type from
   the file extension.
-- Long prompts: the prompt, history, images and answer share the 512K window.
+- Long prompts: the prompt, history, images and answer share the 384K window.
   Qwen4-35B-A3B prefill is much faster than the previous 125B model; prompts
   larger than the window are rejected with HTTP 400, never truncated.
 

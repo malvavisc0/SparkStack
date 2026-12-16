@@ -62,7 +62,7 @@ if ! "$BIN_DIR/strata" components engine; then
 fi
 
 echo "strata: installing the chat model (Qwen4-35B-A3B UD-Q4_K_XL) into $ROOT/models/strata ..."
-CONTEXT="${STRATA_CONTEXT:-524288}"
+CONTEXT="${STRATA_CONTEXT:-393216}"
 "$BIN_DIR/strata" install --family qwen4-35b-a3b --model UD-Q4_K_XL \
   --data-dir "$ROOT/models/strata" --context "$CONTEXT" --vision yes --yes --no-start \
   --feed "$FEED"
@@ -87,7 +87,7 @@ for model in json.load(sys.stdin).get("models", []):
 # to the Compact .strata tier by Strata's build detection, which hides the
 # GGUF build and disables MTP/GGUF options at start. LiteLLM maps requests to
 # qwen4-35b-a3b and Strata accepts any model field.
-CACHE_MIB="${STRATA_CONVERSATION_CACHE_MIB:-2048}"
+CACHE_MIB="${STRATA_CONVERSATION_CACHE_MIB:-4096}"
 python3 - "$CONFIG" "$CACHE_MIB" "$CONTEXT" <<'PYEOF'
 import json, sys
 p = sys.argv[1]

@@ -47,7 +47,7 @@ modelSpecs:
       preset:
         endpoint: "SparkStack"
         model: "sparkstack-chat"
-        maxContextTokens: 524288
+        maxContextTokens: 393216
         promptPrefix: |
           You are a careful research agent and analyst. Answer accurately and clearly, like a knowledgeable human briefing a busy colleague.
 
@@ -88,7 +88,7 @@ modelSpecs:
       preset:
         endpoint: "SparkStack"
         model: "sparkstack-chat"
-        maxContextTokens: 524288
+        maxContextTokens: 393216
 
 endpoints:
   agents:
@@ -121,7 +121,7 @@ endpoints:
         sparkstack-chat:
           prompt: 0
           completion: 0
-          context: 524288
+          context: 393216
 
 speech:
   tts:

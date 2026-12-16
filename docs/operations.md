@@ -61,11 +61,11 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
   (release tag or `latest`); `scripts/strata-install.sh` installs or updates
   them and points the `sparkstack` profile at the Qwen4 run config. The
   parked-conversation cache in the unified pool is capped by
-  `STRATA_CONVERSATION_CACHE_MIB` (default 2048 MiB; `0` disables parking;
+  `STRATA_CONVERSATION_CACHE_MIB` (default 4096 MiB; `0` disables parking;
   raise it only with memory headroom). Concurrent chat slots are controlled by
-  `STRATA_PARALLEL` (default 2; at 512K context two slots take ~12 GiB, four
-  slots ~24 GiB; see [chat-api.md](chat-api.md#concurrency-and-cache)). Context
-  size is controlled by `STRATA_CONTEXT` (default 524288 with YaRN scaling;
+  `STRATA_PARALLEL` (default 2; at the default 384K context two slots take ~9 GiB,
+  four slots ~18 GiB; see [chat-api.md](chat-api.md#concurrency-and-cache)). Context
+  size is controlled by `STRATA_CONTEXT` (default 393216 with YaRN scaling;
   native trained context is 262144). Benchmark evidence from `strata bench`
   lands in `data/strata-bench-*`.
 
@@ -123,7 +123,7 @@ The log is written to `data/watchdog.log`.
 - **Chat service will not start** — Strata must be installed first
   (`scripts/strata-install.sh`, pinned by `STRATA_REF`); `strata runtime status
   --profile sparkstack` shows the owned instance. A prompt larger than the
-  512K window is rejected with HTTP 400 by design.
+  384K window is rejected with HTTP 400 by design.
 - **`download llm` exits 7** — the Strata engine update was skipped because chat
   is loaded. Stop it with `strata runtime stop --profile sparkstack`, then
   re-run; the installer refuses to pair a new model with the old engine.

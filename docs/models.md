@@ -8,7 +8,7 @@ loads its models lazily into `data/whisper-data`.
 
 | Role | Model | Details | License | Source |
 |---|---|---|---|---|
-| Chat + vision (`llm`, :9193) | **Qwen4-35B-A3B** (UD-Q4_K_XL) | 35B MoE, 3B active, ~43 GB model+cache resident (plus ~12 GiB slot sessions at 512K/parallel 2); 512K context configured with YaRN (1M capable; native trained 256K), text + image, reasoning and tool calling; served by Strata with MTP drafting; 97.7% top-answer / KL 0.015 vs BF16 on Strata checks | Qwen base model terms | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (from [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)) |
+| Chat + vision (`llm`, :9193) | **Qwen4-35B-A3B** (UD-Q4_K_XL) | 35B MoE, 3B active, ~43 GB model+cache resident (plus ~9 GiB slot sessions at 384K/parallel 2); 384K context configured with YaRN (1M capable; native trained 256K), text + image, reasoning and tool calling; served by Strata with MTP drafting; 97.7% top-answer / KL 0.015 vs BF16 on Strata checks | Qwen base model terms | [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (from [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)) |
 | Chat vision encoder | **mmproj-BF16.gguf** (Qwen4-35B-A3B) | ~0.9 GB; Qwen4 image reader | Qwen base model terms | fetched by `scripts/strata-install.sh` |
 | Decisions (`utility`, :9194) | **d1-2B** | 1.9B, Q8_0 + mmproj, ~2.0 GB; single-pass decisions over text, images and video, 32K context with 8K batch, 16 languages | LFM Open License v1.0 | [LiquidAI/d1-2B-GGUF](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
 | Embeddings (`utility`, :9195) | **EmbeddingGemma 2** | 744M, Q8_0 + mmproj, ~825 MB; 768-dim joint text/image/video/audio space | Apache-2.0 | [unsloth/embeddinggemma-2-GGUF](https://huggingface.co/unsloth/embeddinggemma-2-GGUF) |
@@ -45,8 +45,8 @@ are not loaded by the current ComfyUI workflow.
 Designed and budgeted for the DGX Spark (GB10, 128 GB unified memory, `sm_121`).
 The chat model (Qwen4-35B-A3B UD-Q4_K_XL on Strata) is the memory anchor:
 ~43 GB resident including its model cache (with the parked conversation cache
-capped at 2048 MiB). The ship set is chat + utility + status + audio + apps
-(~80 GB in use, leaving room for cold vision and headroom); audio starts warm by
+capped at 4096 MiB). The ship set is chat + utility + status + audio + apps
+(~77 GB in use, leaving room for cold vision and headroom); audio starts warm by
 default while vision is a cold profile started on demand. ComfyUI
 (FLUX.3 Image Klein NVFP4) is capped at 48 GB and measured roughly 15 GiB above
 baseline at 1 MP; ZONOS3-Mini TTS runs CPU-only (~1.85 GB RAM, no GPU memory),
@@ -100,7 +100,7 @@ paths. Re-running a group only fetches what is absent or changed.
   while being ~1.6× slower and ~1.8 GB larger; kept as opt-in via
   `RERANK_MODEL_FILE`.
 - **Qwen4-35B-A3B (UD-Q4_K_XL)** is the active chat/vision model as of December
-  2026, replacing the heavier Qwen3.8-Flash-Next anchor. It keeps a 512K context
+  2026, replacing the heavier Qwen3.8-Flash-Next anchor. It keeps a 384K context
   configured with YaRN (trained 256K; 1M capable), native image input, MTP drafting, tool calling and
   thinking efforts `off|low|high|xhigh` (default `high`). Release checks put
   UD-Q4_K_XL at 97.7% top-answer agreement / KL 0.015 against BF16.

@@ -452,7 +452,7 @@ html:not(.js) .needs-js,
   min-width: 0;
 }
 .mem--chat {
-  flex: 55 1 0;
+  flex: 52 1 0;
   background: linear-gradient(90deg, var(--glow), #9af2e3);
 }
 .mem--util {
@@ -466,7 +466,7 @@ html:not(.js) .needs-js,
   outline-offset: -1px;
 }
 .mem--free {
-  flex: 28 1 0;
+  flex: 31 1 0;
   background: transparent;
   outline: 1px solid var(--line);
   outline-offset: -1px;
@@ -733,7 +733,7 @@ html:not(.js) .needs-js,
   color: var(--candle);
 }
 
-/* 01: the 128 GB budget. Segment widths are the GB figures: 48 + 20 + 25 + 35 = 128. */
+/* 01: the 128 GB budget. Segment widths are the GB figures: 52 + 25 + 20 + 31 = 128. */
 .budget {
   display: flex;
   flex-direction: column;
@@ -793,7 +793,7 @@ html:not(.js) .needs-js,
 }
 .key--chat,
 .seg--chat {
-  flex: 55 1 0;
+  flex: 52 1 0;
 }
 .key--util,
 .seg--util {
@@ -805,7 +805,7 @@ html:not(.js) .needs-js,
 }
 .key--free,
 .seg--free {
-  flex: 28 1 0;
+  flex: 31 1 0;
 }
 .key__name {
   color: var(--ink-3);
@@ -856,11 +856,11 @@ html:not(.js) .needs-js,
   transform: scaleX(1);
 }
 .seg--free::after {
-  /* watchdog line: 3 GiB below the top of the 28 GB of headroom */
+  /* watchdog line: 3 GiB below the top of the 31 GB of headroom */
   position: absolute;
   top: 0;
   bottom: -0.5rem;
-  left: 89.3%;
+  left: 90.3%;
   border-left: 1.5px dashed var(--candle);
   content: "";
 }

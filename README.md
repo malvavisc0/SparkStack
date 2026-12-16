@@ -20,7 +20,7 @@ your LAN — agents, apps, other machines — are its clients:
 | `:9199` | browser | Prometheus metrics | [metrics](docs/metrics.md) |
 | `:9200` | browser | Grafana dashboards | [metrics](docs/metrics.md) |
 | `:4000` | LiteLLM gateway | authenticated one-stop API: chat, embeddings, images, rerank, TTS, STT, decisions | [apps](docs/apps.md) |
-| `:3080` | browser | LibreChat team UI (auth + chat + Research web search + 512K context + sandboxed code execution + RAG file search + conversation search + streaming voice + image agents) | [apps](docs/apps.md) |
+| `:3080` | browser | LibreChat team UI (auth + chat + Research web search + 384K context + sandboxed code execution + RAG file search + conversation search + streaming voice + image agents) | [apps](docs/apps.md) |
 
 Prefix any endpoint with your Spark's LAN address. `./sparkstack.sh server`
 prints the full map anytime. Set a static DHCP lease so the address never
@@ -35,7 +35,7 @@ agents, RAG over your own documents and media, local voice assistants, batch
 image generation and routing inside agent loops.
 
 **The chat model is the product.** It runs Qwen4-35B-A3B (UD-Q4_K_XL, 35B MoE,
-3B active) with text and image input, served by Strata on the host with a 512K
+3B active) with text and image input, served by Strata on the host with a 384K
 context configured via YaRN (1M capable), MTP speculative decoding and tool calling —
 fast prefill and responsive decode on the Spark. Decisions, embeddings and
 reranking run on llama.cpp; images run FLUX.3 Image Klein NVFP4/BF16 on

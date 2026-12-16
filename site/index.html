@@ -6,7 +6,7 @@
   <!-- Everything this page loads is served from its own origin; the policy below enforces that. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>SparkStack — a private AI server in one box</title>
-  <meta name="description" content="A complete private AI server for the NVIDIA DGX Spark: 512K-context chat with vision, web research, sandboxed code execution, RAG, FLUX.3 images and streaming speech behind one authenticated gateway.">
+  <meta name="description" content="A complete private AI server for the NVIDIA DGX Spark: 384K-context chat with vision, web research, sandboxed code execution, RAG, FLUX.3 images and streaming speech behind one authenticated gateway.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0d">
   <link rel="canonical" href="https://malvavisc0.github.io/SparkStack/">
@@ -19,7 +19,7 @@
   <meta property="og:image" content="https://malvavisc0.github.io/SparkStack/assets/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SparkStack — the full AI stack in one box: a glowing compact AI computer with holographic vision, image and audio projections beside 512K chat, web research, sandboxed code, RAG and streaming voice.">
+  <meta property="og:image:alt" content="SparkStack — the full AI stack in one box: a glowing compact AI computer with holographic vision, image and audio projections beside 384K chat, web research, sandboxed code, RAG and streaming voice.">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -79,17 +79,17 @@
             <div class="deck__body">
               <div class="deck__mem">
                 <p class="deck__mem-head"><span>Unified memory</span><span>128 GB</span></p>
-                <div class="deck__mem-bar" role="img" aria-label="Memory budget: 55 GB chat and vision, 25 GB utility, audio, apps and status, 20 GB image generation on demand, 28 GB headroom.">
+                <div class="deck__mem-bar" role="img" aria-label="Memory budget: 52 GB chat and vision, 25 GB utility, audio, apps and status, 20 GB image generation on demand, 31 GB headroom.">
                   <span class="mem mem--chat"></span>
                   <span class="mem mem--util"></span>
                   <span class="mem mem--cold"></span>
                   <span class="mem mem--free"></span>
                 </div>
                 <ul class="deck__key" role="list">
-                  <li><span class="key-dot key-dot--chat" aria-hidden="true"></span>chat + vision 55</li>
+                  <li><span class="key-dot key-dot--chat" aria-hidden="true"></span>chat + vision 52</li>
                   <li><span class="key-dot key-dot--util" aria-hidden="true"></span>other ship 25</li>
                   <li><span class="key-dot key-dot--cold" aria-hidden="true"></span>images cold 20</li>
-                  <li><span class="key-dot key-dot--free" aria-hidden="true"></span>headroom 28</li>
+                  <li><span class="key-dot key-dot--free" aria-hidden="true"></span>headroom 31</li>
                 </ul>
               </div>
 
@@ -279,10 +279,10 @@
           </figcaption>
 
           <ul class="budget__legend" role="list">
-            <li class="key key--chat"><span class="key__name">Chat + vision</span><span class="key__val">≈ 55 GB</span></li>
+            <li class="key key--chat"><span class="key__name">Chat + vision</span><span class="key__val">≈ 52 GB</span></li>
             <li class="key key--util"><span class="key__name">Utility, audio, apps + status</span><span class="key__val">≈ 25 GB</span></li>
             <li class="key key--cold"><span class="key__name js-swap" data-ship="Images · cold" data-all="Images · running">Images · cold</span><span class="key__val js-swap" data-ship="≈ 20 GB on demand" data-all="≈ 20 GB">≈ 20 GB on demand</span></li>
-            <li class="key key--free"><span class="key__name">Headroom</span><span class="key__val">≈ 28 GB</span></li>
+            <li class="key key--free"><span class="key__name">Headroom</span><span class="key__val">≈ 31 GB</span></li>
           </ul>
 
           <div class="budget__bar" aria-hidden="true">
@@ -298,8 +298,8 @@
           <div class="budget__foot">
             <p class="budget__readout" aria-live="polite">
               <span class="budget__state js-swap" data-ship="Ship set" data-all="Everything">Ship set</span>
-              <span class="js-swap" data-ship="≈ 80 GB in use · ≈ 48 GB free" data-all="≈ 100 GB in use · ≈ 28 GB free">≈ 80 GB in use · ≈ 48 GB free</span>
-              <span class="nojs-only">With images started: ≈ 100 GB in use · ≈ 28 GB free.</span>
+              <span class="js-swap" data-ship="≈ 77 GB in use · ≈ 51 GB free" data-all="≈ 97 GB in use · ≈ 31 GB free">≈ 77 GB in use · ≈ 51 GB free</span>
+              <span class="nojs-only">With images started: ≈ 97 GB in use · ≈ 31 GB free.</span>
             </p>
             <p class="budget__note"><span class="budget__dash" aria-hidden="true"></span>Watchdog line. Under 3&nbsp;GiB free it sheds images, then audio, then chat.</p>
           </div>
@@ -321,7 +321,7 @@
             <p class="card__meta"><span class="card__no">:9193</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
             <h3 class="card__title">Chat + vision</h3>
             <p class="card__route">POST /v1/chat/completions · sparkstack-chat</p>
-            <p class="card__fact">35B MoE (3B active), 512K context via YaRN (1M capable), tool calling, reasoning off/low/high/xhigh. UD-Q4_K_XL matches BF16 on 97.7% of top answers.</p>
+            <p class="card__fact">35B MoE (3B active), 384K context via YaRN (1M capable), tool calling, reasoning off/low/high/xhigh. UD-Q4_K_XL matches BF16 on 97.7% of top answers.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/chat-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: chat and vision</span></a>
           </li>
           <li class="card">
@@ -377,7 +377,7 @@
             <p class="card__meta"><span class="card__no">:3080</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
             <h3 class="card__title">Web chat</h3>
             <p class="card__route">LibreChat · browser · chat + code + RAG + voice + web research</p>
-            <p class="card__fact">Local accounts, a default SparkStack Research preset with 512K context, fact-checked web search over self-hosted SearXNG + page reader (or Tavily with an API key), sandboxed Python/bash code execution with data libraries, file-search RAG over prefixed embeddings + reranker, full-text conversation search, memories, artifacts, temporary chats, microphone STT and long-form streaming TTS, plus image agents using Flux.</p>
+            <p class="card__fact">Local accounts, a default SparkStack Research preset with 384K context, fact-checked web search over self-hosted SearXNG + page reader (or Tavily with an API key), sandboxed Python/bash code execution with data libraries, file-search RAG over prefixed embeddings + reranker, full-text conversation search, memories, artifacts, temporary chats, microphone STT and long-form streaming TTS, plus image agents using Flux.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/apps.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: LibreChat</span></a>
           </li>
           <li class="card">
