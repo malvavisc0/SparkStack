@@ -17,6 +17,14 @@ SparkStack is designed for a trusted private network. Treat every port in the
   LAN by request (TLS is not configured yet). The direct 919x service ports
   remain open to anyone who can reach the host, so the gateway does not isolate
   them until you firewall the direct ports.
+- **LibreChat helper services are internal.** TTS streams directly from
+  `tts-api:8000` (bypassing LiteLLM so audio is not buffered); RAG, SearXNG,
+  the page scraper, Meilisearch and the code sandbox live on the private
+  compose network. The code sandbox is further isolated on an internal-only
+  Docker network with no internet egress, runs as a non-root user on a
+  read-only root filesystem with CPU/memory limits, and keeps only ephemeral
+  per-execution data in memory (23 h TTL). None of these helper ports are
+  published on the host.
 - **Direct ports are still unauthenticated.** Decisions, embeddings, reranking,
   images, speech-to-text, text-to-speech and the metrics/status ports remain
   open on the host itself even though every one of them has an authenticated

@@ -793,7 +793,7 @@ html:not(.js) .needs-js,
 }
 .key--chat,
 .seg--chat {
-  flex: 48 1 0;
+  flex: 55 1 0;
 }
 .key--util,
 .seg--util {
@@ -805,7 +805,7 @@ html:not(.js) .needs-js,
 }
 .key--free,
 .seg--free {
-  flex: 35 1 0;
+  flex: 28 1 0;
 }
 .key__name {
   color: var(--ink-3);
@@ -856,11 +856,11 @@ html:not(.js) .needs-js,
   transform: scaleX(1);
 }
 .seg--free::after {
-  /* watchdog line: 3 GiB below the top of the 35 GB of headroom */
+  /* watchdog line: 3 GiB below the top of the 28 GB of headroom */
   position: absolute;
   top: 0;
   bottom: -0.5rem;
-  left: 91.4%;
+  left: 89.3%;
   border-left: 1.5px dashed var(--candle);
   content: "";
 }

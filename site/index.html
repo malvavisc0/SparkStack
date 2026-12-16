@@ -6,7 +6,7 @@
   <!-- Everything this page loads is served from its own origin; the policy below enforces that. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>SparkStack — a private AI server in one box</title>
-  <meta name="description" content="A complete private AI server for the NVIDIA DGX Spark: chat with vision, decisions, embeddings, reranking, images and speech behind one authenticated gateway.">
+  <meta name="description" content="A complete private AI server for the NVIDIA DGX Spark: 512K-context chat with vision, web research, sandboxed code execution, RAG, FLUX.3 images and streaming speech behind one authenticated gateway.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0d">
   <link rel="canonical" href="https://malvavisc0.github.io/SparkStack/">
@@ -14,12 +14,12 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SparkStack">
   <meta property="og:title" content="SparkStack — a private AI server in one box">
-  <meta property="og:description" content="Seven AI services plus an authenticated gateway and team web chat on 128 GB of unified memory. No API bills, no rate limits, no data leaving your network.">
+  <meta property="og:description" content="Seven AI services, web research, sandboxed code execution, RAG and streaming voice on one 128 GB Spark. One authenticated gateway, no cloud required.">
   <meta property="og:url" content="https://malvavisc0.github.io/SparkStack/">
   <meta property="og:image" content="https://malvavisc0.github.io/SparkStack/assets/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SparkStack system panel: 128 GB of unified memory split across seven local AI services, plus gateway and web chat.">
+  <meta property="og:image:alt" content="SparkStack — the full AI stack in one box: a glowing compact AI computer with holographic vision, image and audio projections beside 512K chat, web research, sandboxed code, RAG and streaming voice.">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -79,7 +79,7 @@
             <div class="deck__body">
               <div class="deck__mem">
                 <p class="deck__mem-head"><span>Unified memory</span><span>128 GB</span></p>
-                <div class="deck__mem-bar" role="img" aria-label="Memory budget: 48 GB chat and vision, 20 GB utility services and app layer, 25 GB vision and audio on demand, 35 GB headroom.">
+                <div class="deck__mem-bar" role="img" aria-label="Memory budget: 55 GB chat and vision, 20 GB utility services and app layer, 25 GB vision and audio on demand, 28 GB headroom.">
                   <span class="mem mem--chat"></span>
                   <span class="mem mem--util"></span>
                   <span class="mem mem--cold"></span>
@@ -183,7 +183,7 @@
             <p class="use__text">Speaker-labelled transcripts, then narration in 27 voices — both cold until needed.</p>
           </li>
         </ul>
-        <p class="uses__note"><span class="uses__metric">42–68 tok/s</span> single stream on the Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">evidence in the docs <span aria-hidden="true">→</span></a></p>
+        <p class="uses__note"><span class="uses__metric">42–52 tok/s</span> single stream on the Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">evidence in the docs <span aria-hidden="true">→</span></a></p>
       </div>
     </section>
 
@@ -263,7 +263,7 @@
               <td role="cell"></td>
               <th scope="row" role="rowheader">Total resident</th>
               <td role="cell"></td>
-              <td class="num" role="cell">≈ 90 GB</td>
+              <td class="num" role="cell">≈ 77 GB</td>
               <td role="cell"></td>
             </tr>
           </tfoot>
@@ -279,10 +279,10 @@
           </figcaption>
 
           <ul class="budget__legend" role="list">
-            <li class="key key--chat"><span class="key__name">Chat + vision</span><span class="key__val">≈ 48 GB</span></li>
+            <li class="key key--chat"><span class="key__name">Chat + vision</span><span class="key__val">≈ 55 GB</span></li>
             <li class="key key--util"><span class="key__name">Utility + status</span><span class="key__val">≈ 20 GB</span></li>
             <li class="key key--cold"><span class="key__name js-swap" data-ship="Vision + audio · cold" data-all="Vision + audio · running">Vision + audio · cold</span><span class="key__val js-swap" data-ship="≈ 25 GB on demand" data-all="≈ 25 GB">≈ 25 GB on demand</span></li>
-            <li class="key key--free"><span class="key__name">Headroom</span><span class="key__val">≈ 35 GB</span></li>
+            <li class="key key--free"><span class="key__name">Headroom</span><span class="key__val">≈ 28 GB</span></li>
           </ul>
 
           <div class="budget__bar" aria-hidden="true">
@@ -298,8 +298,8 @@
           <div class="budget__foot">
             <p class="budget__readout" aria-live="polite">
               <span class="budget__state js-swap" data-ship="Ship set" data-all="Everything">Ship set</span>
-              <span class="js-swap" data-ship="≈ 68 GB in use · ≈ 60 GB free" data-all="≈ 93 GB in use · ≈ 35 GB free">≈ 68 GB in use · ≈ 60 GB free</span>
-              <span class="nojs-only">With vision and audio started: ≈ 93 GB in use · ≈ 35 GB free.</span>
+              <span class="js-swap" data-ship="≈ 75 GB in use · ≈ 53 GB free" data-all="≈ 100 GB in use · ≈ 28 GB free">≈ 75 GB in use · ≈ 53 GB free</span>
+              <span class="nojs-only">With vision and audio started: ≈ 100 GB in use · ≈ 28 GB free.</span>
             </p>
             <p class="budget__note"><span class="budget__dash" aria-hidden="true"></span>Watchdog line. Under 3&nbsp;GiB free it sheds vision, then audio, then chat.</p>
           </div>
@@ -587,7 +587,7 @@ cp .env.example .env</code></pre>
                 <pre tabindex="0"><code id="cmd-install">./sparkstack.sh install</code></pre>
                 <button class="copy needs-js" type="button" data-copy="cmd-install">Copy</button>
               </div>
-              <p class="step__text">Downloads about 110&nbsp;GB of models, builds the llama.cpp, ComfyUI and ZONOS3-Mini images for the GB10 GPU, pulls the LiteLLM/LibreChat app images, starts everything and prints the endpoint map.</p>
+              <p class="step__text">Downloads about 110&nbsp;GB of models, builds the utility, ComfyUI, WhisperX, diarizer, ZONOS3, search, RAG and sandbox images, pulls the LiteLLM/LibreChat app images, starts everything and prints the endpoint map.</p>
             </li>
           </ol>
 
@@ -597,7 +597,7 @@ cp .env.example .env</code></pre>
               <pre tabindex="0"><code id="cmd-test">./sparkstack.sh test</code></pre>
               <button class="copy needs-js" type="button" data-copy="cmd-test">Copy</button>
             </div>
-            <p class="step__text">Waits for each service to finish loading, sends real requests to chat, utility, image and TTS, checks gateway auth and LibreChat, health-checks speech-to-text, then prints the evidence.</p>
+            <p class="step__text">Waits for each service to finish loading, sends real requests to chat, utility, image, TTS and the code sandbox, checks LibreChat and conversation search, then prints the evidence.</p>
 
             <figure class="status">
               <figcaption class="status__bar">http://spark:9190</figcaption>
@@ -608,10 +608,14 @@ cp .env.example .env</code></pre>
                 <li class="status__on">reranker</li>
                 <li class="status__on">LiteLLM</li>
                 <li class="status__on">LibreChat</li>
+                <li class="status__on">Meilisearch</li>
+                <li class="status__on">SearXNG</li>
+                <li class="status__on">code sandbox</li>
                 <li class="status__on">Grafana</li>
                 <li class="status__on">Dozzle</li>
                 <li class="status__cold">FLUX.3 image</li>
                 <li class="status__cold">WhisperX</li>
+                <li class="status__cold">Nemotron diarizer</li>
                 <li class="status__cold">ZONOS3-Mini</li>
               </ul>
             </figure>
@@ -652,7 +656,7 @@ cp .env.example .env</code></pre>
         <div class="fine">
           <h3 class="fine__title">Fine print</h3>
           <ul class="fine__list" role="list">
-            <li><strong>Trusted LAN only.</strong> One shared <code>LITELLM_MASTER_KEY</code> protects chat, the LiteLLM gateway (:4000) and Prometheus scraping; LibreChat (:3080) has local user accounts and talks only to chat through the gateway. The direct 919x services remain reachable on the LAN, TLS is not configured by request, and the log viewer can control Docker. Never port-forward the 919x/4000/3080 ports — use a VPN or firewall. <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security notes</a></li>
+            <li><strong>Trusted LAN only.</strong> One shared <code>LITELLM_MASTER_KEY</code> protects chat, the LiteLLM gateway (:4000) and Prometheus scraping; LibreChat (:3080) has local user accounts and reaches chat, STT and RAG through the gateway, plus internal search, TTS, Meilisearch and an isolated no-internet code sandbox. The direct 919x services remain reachable on the LAN, TLS is not configured by request, and the log viewer can control Docker. Never port-forward the 919x/4000/3080 ports — use a VPN or firewall. <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security notes</a></li>
             <li><strong>One machine.</strong> Designed and budgeted for the DGX Spark: GB10, 128&nbsp;GB of unified memory.</li>
             <li><strong>Gated models.</strong> FLUX.3 Image Klein ComfyUI needs its terms accepted with the Hugging Face account behind your token. Nemotron 3 Diarization is ungated; optional pyannote fallback models are gated (community-1 separately).</li>
             <li><strong>Mixed licenses.</strong> SparkStack is MIT. Each model keeps its own license; the full table is in the <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/models.md">models guide</a>.</li>
