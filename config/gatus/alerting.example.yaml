@@ -1,0 +1,42 @@
+# Optional Gatus alerting example.
+#
+# 1. Copy the `alerting:` block below into config/gatus/config.yaml.
+# 2. Add an alert to the endpoints you care about, for example under each
+#    endpoint's `conditions:` in config/gatus/config.yaml:
+#      alerts:
+#        - type: custom
+#          description: "SparkStack health check failed"
+#          send-on-resolved: true
+#    (Use `type: email` instead when enabling the email provider.)
+# 3. Set the matching variables in .env (SPARKSTACK_ALERT_WEBHOOK_URL, or the
+#    SPARKSTACK_ALERT_EMAIL_* variables). docker-compose.yaml already passes
+#    them to the `status` container; Gatus expands ${VAR} at startup.
+# 4. Restart status: ./sparkstack.sh up status
+#
+# Gatus custom bodies use [PLACEHOLDER] tokens, not Go templates. Available
+# tokens include [ENDPOINT_NAME], [ENDPOINT_GROUP], [ENDPOINT_URL],
+# [ALERT_DESCRIPTION], [RESULT_ERRORS], [RESULT_CONDITIONS] and
+# [ALERT_TRIGGERED_OR_RESOLVED].
+
+alerting:
+  custom:
+    url: "${SPARKSTACK_ALERT_WEBHOOK_URL}"
+    method: POST
+    headers:
+      Content-Type: application/json
+    body: |
+      {"text": "SparkStack alert: [ENDPOINT_NAME] ([ENDPOINT_GROUP]) is [ALERT_TRIGGERED_OR_RESOLVED]. [RESULT_ERRORS]"}
+    default-alert:
+      description: "SparkStack health check failed"
+      send-on-resolved: true
+
+  # email:
+  #   from: "${SPARKSTACK_ALERT_EMAIL_FROM}"
+  #   username: "${SPARKSTACK_ALERT_EMAIL_USERNAME}"
+  #   password: "${SPARKSTACK_ALERT_EMAIL_PASSWORD}"
+  #   host: "${SPARKSTACK_ALERT_EMAIL_HOST}"
+  #   port: ${SPARKSTACK_ALERT_EMAIL_PORT}
+  #   to: "${SPARKSTACK_ALERT_EMAIL_TO}"
+  #   default-alert:
+  #     description: "SparkStack health check failed"
+  #     send-on-resolved: true

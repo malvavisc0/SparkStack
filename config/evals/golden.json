@@ -1,0 +1,64 @@
+{
+  "chat": [
+    {
+      "name": "arithmetic",
+      "prompt": "What is 17 * 23? Reply with only the number.",
+      "expect": ["391"]
+    },
+    {
+      "name": "capital",
+      "prompt": "Answer with one word: what is the capital of France?",
+      "expect": ["paris"]
+    }
+  ],
+  "retrieval": [
+    {
+      "name": "employment notice",
+      "query": "employment termination notice period",
+      "relevant": "The Labour Code requires 30 calendar days written notice before termination.",
+      "irrelevant": "Corporate tax rates for small enterprises are published annually."
+    },
+    {
+      "name": "appointment cancellation",
+      "query": "deadline to cancel an appointment without a fee",
+      "relevant": "Appointments cancelled at least 24 hours in advance are free of charge.",
+      "irrelevant": "The clinic is open Monday through Friday from 8:00 to 17:00."
+    },
+    {
+      "name": "german appointment",
+      "query": "Ich möchte einen Termin verlegen",
+      "relevant": "Um einen Termin zu verlegen, nennen Sie bitte Ihren Namen und das bisherige Datum.",
+      "irrelevant": "Bitte bringen Sie zu jedem Termin Ihren Ausweis mit."
+    }
+  ],
+  "rerank": [
+    {
+      "name": "employment rerank",
+      "query": "employment termination notice period",
+      "documents": [
+        "Corporate tax rates for small enterprises are published annually.",
+        "The Labour Code requires 30 calendar days written notice before termination.",
+        "Office parking permits are renewed each January."
+      ],
+      "expected": 1
+    },
+    {
+      "name": "shipping rerank",
+      "query": "shipping cost for bulky items",
+      "documents": [
+        "Standard parcels ship for 4.95 euro within the country.",
+        "Store pickup is available within two hours.",
+        "Bulky items over 20 kg or 1.5 m long carry a 15 euro surcharge."
+      ],
+      "expected": 2
+    }
+  ],
+  "tts": {
+    "voice_alias": "imogen",
+    "text": "SparkStack is ready."
+  },
+  "image": {
+    "prompt": "a red fox in a snowy forest, evening light",
+    "size": "512x512"
+  }
+}

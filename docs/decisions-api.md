@@ -171,7 +171,7 @@ Measured timings on the Spark:
   text generation, so llama.cpp rejects chat requests on purpose. Send typed
   questions to `/v1/systemone` instead. If the client genuinely needs chat,
   point it at the chat service on `:9193` with
-  `"model": "qwen3.8-flash-next-nvfp4"` and the `LLM_API_KEY` bearer
+  `"model": "qwen4-35b-a3b"` and the `LITELLM_MASTER_KEY` bearer
   token.
 - `400 "state" must be provided`: send a state, even an empty string or object.
 - `400 "questions" must be a non-empty object`: the questions payload is missing

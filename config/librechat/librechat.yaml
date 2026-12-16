@@ -1,0 +1,57 @@
+version: 1.3.19
+
+interface:
+  fileSearch: true
+
+endpoints:
+  custom:
+    - name: "SparkStack"
+      apiKey: "${LITELLM_MASTER_KEY}"
+      baseURL: "http://litellm:4000/v1"
+      models:
+        default: ["sparkstack-chat"]
+        fetch: false
+      titleConvo: true
+      titleModel: "sparkstack-chat"
+      modelDisplayLabel: "SparkStack"
+
+speech:
+  tts:
+    maxInputChars: 20000
+    prefetchChunks: 1
+    allowedAddresses:
+      - "litellm:4000"
+    openai:
+      url: "http://litellm:4000/v1/audio/speech"
+      apiKey: "${LITELLM_MASTER_KEY}"
+      model: "zonos3"
+      voices:
+        - "imogen"
+        - "rupert"
+        - "liesel"
+        - "wolfgang"
+        - "ximena"
+        - "rodrigo"
+  stt:
+    allowedAddresses:
+      - "litellm:4000"
+    openai:
+      url: "http://litellm:4000/v1/audio/transcriptions"
+      apiKey: "${LITELLM_MASTER_KEY}"
+      model: "whisper-large-v3"
+      language: "en"
+  speechTab:
+    conversationMode: false
+    advancedMode: false
+    speechToText:
+      engineSTT: "external"
+      languageSTT: "English (US)"
+      autoTranscribeAudio: false
+      autoSendText: -1
+    textToSpeech:
+      engineTTS: "external"
+      voice: "imogen"
+      languageTTS: "en"
+      automaticPlayback: false
+      playbackRate: 1.0
+      cacheTTS: true

@@ -44,25 +44,25 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 - The first `up audio` is slow: WhisperX downloads its model, then later starts
   are instant. ZONOS3-Mini TTS starts in seconds, runs on CPU (~1.85 GB RAM, no
   GPU memory), and has no CUDA graph warmup.
-- The first `up llm` takes ~2 minutes. Strata fills the GPU expert cache
-  (~52 GiB) from the mmap'd model files; later starts are much faster. The chat
-  service is a host process (Strata profile `sparkstack`), not a container:
-  `strata runtime status --profile sparkstack` inspects it.
+- The first `up llm` loads the Qwen4-35B-A3B model and its engine checks; later
+  starts are much faster. The chat service is a host process (Strata profile
+  `sparkstack`), not a container: `strata runtime status --profile sparkstack`
+  inspects it. It is installed from `models/strata/` as `qwen4-35b-a3b`
+  (`UD-Q4_K_XL`).
 - Do not cold-boot two heavy services at once. Concurrent cold loads (for
-  example TTS restarting while the chat model loads) can wedge GB10's unified
-  memory. Run `up`, then `test`, in that order.
-- Long prompts prefill at ~2,200 tok/s: a 128K prompt reads in under a minute,
-  a full 262K in about 2. Repeated prompts hit the conversation cache and
-  return in well under a second.
+  example the ComfyUI image service while the chat model loads) can wedge GB10's
+  unified memory. Run `up`, then `test`, in that order.
+- Qwen4-35B-A3B has much faster prompt prefill than the previous 125B model
+  and keeps all experts in the GPU cache; repeated prompts hit the parked
+  conversation cache and return in well under a second.
 - The Strata terminal, engine and model are pinned by `STRATA_REF` in `.env`
   (release tag or `latest`); `scripts/strata-install.sh` installs or updates
-  them. The parked-conversation cache in the unified pool is capped by
-  `STRATA_CONVERSATION_CACHE_MIB` (default 8192 MiB; `0` disables parking).
-  The expert cache is capped at `STRATA_EXPERT_CACHE_SLOTS` (default 22000);
-  loading all 24,576 experts leaves no headroom for image-generation and TTS
-  spikes. The MTP draft vocabulary is `STRATA_DRAFT_VOCAB` (default `en`;
-  `latin`, `fr`, `cyrillic`, `arabic`, or `cjk` for other languages). Drafts are
-  verified by the target, so the choice affects speed, not answer quality.
+  them and points the `sparkstack` profile at the Qwen4 run config. The
+  parked-conversation cache in the unified pool is capped by
+  `STRATA_CONVERSATION_CACHE_MIB` (default 2048 MiB; `0` disables parking;
+  raise it only with memory headroom). Concurrent chat slots are controlled by
+  `STRATA_PARALLEL` (default 2; ~6 GiB of slot sessions; 4 uses ~12 GiB and
+  lowers 4-way latency, see [chat-api.md](chat-api.md#concurrency-and-cache)).
   Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
 
 ## Start on boot
@@ -75,19 +75,20 @@ Strata process does not. Install the boot unit once (or again, if it was missed)
 ```
 
 This writes `/etc/systemd/system/sparkstack.service`, runs `./sparkstack.sh up`
-as the stack owner on boot (chat + utility + status), and enables it. It is
-idempotent; `./sparkstack.sh persist --print` shows the unit without installing
-it. Vision and audio stay cold and are not started automatically.
+as the stack owner on boot (chat + utility + status + apps), and enables it. It
+is idempotent; `./sparkstack.sh persist --print` shows the unit without
+installing it. Vision and audio stay cold and are not started automatically.
 
 The tuning settings are already persistent: `scripts/strata-install.sh` applies
-`STRATA_CONVERSATION_CACHE_MIB`, `STRATA_EXPERT_CACHE_SLOTS`, and
-`STRATA_DRAFT_VOCAB` to the run config on every install. An existing install
-that missed them can re-run `scripts/strata-install.sh` after stopping chat.
+`STRATA_CONVERSATION_CACHE_MIB` to the Qwen4 run config on every install and
+sets the profile's `parallel` from `STRATA_PARALLEL` (default 2). An existing
+install that missed a tuning change can re-run `scripts/strata-install.sh` after
+stopping chat, or apply it directly with `strata profile set`.
 
 ## Watchdog
 
 On unified memory an overrun does not error, it freezes the machine. The chat
-model is the memory anchor (~75 GB resident); if available memory drops below
+model is the memory anchor (~43–48 GB resident); if available memory drops below
 3 GiB the watchdog sheds `vision` first, then `audio`, and stops the chat model
 last — the small services (utility, status) are left alone.
 
@@ -105,8 +106,8 @@ The log is written to `data/watchdog.log`.
 
 - **TTS is unreachable or returns 503** — the container is still starting; check
   `curl http://localhost:9192/v2/health` and the status card.
-- **TTS returns 422** — remove VoiceDesign-era fields (`speed`, `instruct`,
-  `response_format: mp3`) and use `wav`/`pcm`; see
+- **TTS returns 422** — remove VoiceDesign-era fields (`speed`, `instruct`);
+  use `response_format` `mp3` (default), `wav` or `pcm`; see
   [text-to-speech-api.md](text-to-speech-api.md).
 - **A status card is red** — the service is down, or its profile is not started
   (expected for `vision`/`audio` unless you started them).
@@ -125,3 +126,86 @@ The log is written to `data/watchdog.log`.
 - **WhisperX speaker labels fail** — accept the gated
   [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
   terms with the HF account behind `HF_TOKEN`.
+
+## Apps profile: LiteLLM + LibreChat
+
+The `apps` profile adds the authenticated gateway (`litellm`, Postgres
+`litellm-db`), the team web UI (`librechat`, MongoDB `librechat-db`), and RAG
+services (`vectordb` pgvector, `rag_api`, `rag-rerank`). It is
+included in the default `up` set and covered by `./sparkstack.sh test`. See
+[apps.md](apps.md) for keys, endpoints, registration, data paths and caveats.
+The direct 919x model ports remain open on the LAN; the gateway authenticates
+only its own routes and LibreChat authenticates its own users.
+
+## Golden evaluations
+
+`./sparkstack.sh eval` runs `scripts/golden_eval.py` against the live stack and
+writes a JSON report to `data/evals/latest.json` (override with `--out`). It is
+a fast smoke-eval for SMB-relevant quality, not a substitute for a domain eval:
+
+- chat: two deterministic short answers through the direct chat API, with
+  `enable_thinking:false`;
+- embeddings: prefixed query/document pairs must score the relevant passage
+  above a distractor; raw vs prefixed cosine gaps are reported side by side;
+- reranker: the expected top document must rank first;
+- TTS: WAV header must be 44.1 kHz mono 16-bit with at least 0.4 s of audio;
+- image: a 512×512 NVFP4 PNG generation;
+- gateway: unauthenticated `/v1/models` returns 401, master-key request lists
+  models; LibreChat `/api/config` responds with registration enabled.
+
+The cases live in `config/evals/golden.json`. Add your own prompts/documents
+there and run the eval before and after model or runtime changes. A non-zero
+exit means at least one check failed.
+
+## Backups
+
+```bash
+./sparkstack.sh backup              # writes data/backups/sparkstack-backup-<utc>.tar.gz
+BACKUP_KEEP=14 ./sparkstack.sh backup /path/to/backups
+```
+
+The archive contains `config/`, `docker-compose.yaml`, `.env` (mode 600 in the
+archive), LibreChat uploads/images/data, `pg_dump` archives of the LiteLLM and
+RAG vector databases, and a `mongodump` archive of LibreChat when those
+**service names** are running.
+Model weights and `data/whisper-data` are intentionally excluded — they are
+large and reproducible. Archives are chmod 600 because they contain secrets;
+store them encrypted/off-box if you copy them.
+
+Restore basics:
+
+```bash
+tar -xzf sparkstack-backup-YYYYMMDD-HHMMSS.tar.gz -C /tmp/restore
+cp -a /tmp/restore/config/. config/
+cp -a /tmp/restore/env .env
+cp -a /tmp/restore/state/librechat/uploads/. data/librechat/uploads/
+# Postgres: docker compose -p sparkstack exec -T litellm-db psql -U litellm -d litellm < /tmp/restore/state/litellm.sql
+# Mongo:    docker compose -p sparkstack exec -T librechat-db mongorestore --archive --db=LibreChat < /tmp/restore/state/librechat-mongo.archive
+```
+
+## Alerts
+
+Gatus (`:9190`) is the watchdog dashboard. Alert delivery is opt-in because a
+webhook/email destination must be supplied by you:
+
+1. Copy the `alerting:` block from `config/gatus/alerting.example.yaml` into
+   `config/gatus/config.yaml` and pick `custom` (Slack/Teams/generic webhook) or
+   `email`.
+2. Add an `alerts:` entry to the endpoints you want to notify on, for example:
+   ```yaml
+   alerts:
+     - type: custom
+       description: "SparkStack health check failed"
+       send-on-resolved: true
+   ```
+   Alerts are configured per endpoint; a provider in `alerting:` alone does not
+   enable them.
+3. Set `SPARKSTACK_ALERT_WEBHOOK_URL` (or the email variables) in `.env`.
+   Compose already passes the `SPARKSTACK_ALERT_*` variables to the `status`
+   container; Gatus expands `${VAR}` references at startup.
+4. Restart the status profile: `./sparkstack.sh up status`, then verify with
+   `./sparkstack.sh test` and the Gatus UI.
+
+`./sparkstack.sh alerts` prints the example path and these steps. Keep
+`alerting` out of `config.yaml` until you have a destination, or Gatus will log
+failed sends on every status change.

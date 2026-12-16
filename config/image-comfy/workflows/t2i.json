@@ -1,0 +1,239 @@
+{
+  "9": {
+    "inputs": {
+      "filename_prefix": "test/flux3_nvfp4",
+      "images": [
+        "128:108",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "19": {
+    "inputs": {
+      "aspect_ratio": "1:1 (Square)",
+      "megapixels": 1.0,
+      "multiple": 16
+    },
+    "class_type": "ResolutionSelector",
+    "_meta": {
+      "title": "Resolution Selector"
+    }
+  },
+  "25": {
+    "inputs": {
+      "width": [
+        "19",
+        0
+      ],
+      "height": [
+        "19",
+        1
+      ],
+      "editor_state": {
+        "__value__": []
+      },
+      "last_incoming": {
+        "__value__": []
+      }
+    },
+    "class_type": "CreateBoundingBoxes",
+    "_meta": {
+      "title": "Bounding boxes (optional)"
+    }
+  },
+  "28": {
+    "inputs": {
+      "value": "A cozy neighborhood bakery storefront at dawn, warm light in the windows, fresh croissants on a wooden counter, a chalkboard menu, autumn leaves on the sidewalk, photorealistic, 35mm film look"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Prompt"
+    }
+  },
+  "127:27": {
+    "inputs": {
+      "prompt": [
+        "28",
+        0
+      ],
+      "element": [
+        "25",
+        2
+      ]
+    },
+    "class_type": "Flux3LayoutPrompt",
+    "_meta": {
+      "title": "Prompt + boxes"
+    }
+  },
+  "128:101": {
+    "inputs": {
+      "unet_name": "flux3-image-klein-nvfp4.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model"
+    }
+  },
+  "128:102": {
+    "inputs": {
+      "clip_name": "qwen3vl_4b_bf16.safetensors",
+      "type": "flux3",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Text encoder"
+    }
+  },
+  "128:103": {
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "128:104": {
+    "inputs": {
+      "text": [
+        "127:27",
+        0
+      ],
+      "clip": [
+        "128:102",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive Prompt"
+    }
+  },
+  "128:105": {
+    "inputs": {
+      "text": "",
+      "clip": [
+        "128:102",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative Prompt (unused at cfg 1)"
+    }
+  },
+  "128:106": {
+    "inputs": {
+      "width": [
+        "19",
+        0
+      ],
+      "height": [
+        "19",
+        1
+      ],
+      "batch_size": 1
+    },
+    "class_type": "EmptyFlux2LatentImage",
+    "_meta": {
+      "title": "Empty Flux 2 Latent"
+    }
+  },
+  "128:107": {
+    "inputs": {
+      "seed": 2,
+      "steps": 16,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "128:132",
+        0
+      ],
+      "positive": [
+        "128:104",
+        0
+      ],
+      "negative": [
+        "128:105",
+        0
+      ],
+      "latent_image": [
+        "128:106",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler (16 steps, cfg 1)"
+    }
+  },
+  "128:108": {
+    "inputs": {
+      "samples": [
+        "128:107",
+        0
+      ],
+      "vae": [
+        "128:103",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "128:130": {
+    "inputs": {
+      "value": 6.93
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "alpha"
+    }
+  },
+  "128:131": {
+    "inputs": {
+      "expression": "log(a)",
+      "values.a": [
+        "128:130",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "mu = ln(alpha)"
+    }
+  },
+  "128:132": {
+    "inputs": {
+      "max_shift": [
+        "128:131",
+        0
+      ],
+      "base_shift": [
+        "128:131",
+        0
+      ],
+      "width": 1024,
+      "height": 1024,
+      "model": [
+        "128:101",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingFlux",
+    "_meta": {
+      "title": "Timestep shift (from alpha)"
+    }
+  }
+}

@@ -186,7 +186,7 @@
         "colorMode": "value",
         "graphMode": "area"
       },
-      "description": "How fast the model reads your prompt, in tokens/s. Healthy: >1,500. Long prompts show their cost here: a full 262K prompt takes about 2 minutes at ~2,200 tok/s."
+      "description": "How fast the model reads your prompt, in tokens/s. Healthy: >2,000 on Qwen4-35B-A3B."
     },
     {
       "id": 4,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chat with the SparkStack chat service (Strata / Qwen3.8-Flash-Next)."""
+"""Chat with the SparkStack chat service (Strata / Qwen4-35B-A3B)."""
 
 import argparse
 import json
@@ -14,7 +14,9 @@ from typing import Any
 from client_support import auth_headers, fail, image_part, request_json
 
 DEFAULT_API = os.environ.get("SPARKSTACK_CHAT_URL", "http://localhost:9193")
-DEFAULT_API_KEY = os.environ.get("LLM_API_KEY")
+DEFAULT_API_KEY = os.environ.get("SPARKSTACK_API_KEY") or os.environ.get(
+    "LITELLM_MASTER_KEY"
+)
 
 
 def load_messages(args: argparse.Namespace) -> list[dict[str, Any]]:
@@ -224,7 +226,7 @@ def main() -> None:
     )
     parser.add_argument("--system", help="system prompt")
     parser.add_argument("--image", type=Path, help="image to attach")
-    parser.add_argument("--model", default="qwen3.8-flash-next-nvfp4")
+    parser.add_argument("--model", default="qwen4-35b-a3b")
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--top-k", type=int, default=20)
@@ -266,7 +268,7 @@ def main() -> None:
     parser.add_argument(
         "--api-key",
         default=DEFAULT_API_KEY,
-        help="bearer token for the chat endpoint (default: LLM_API_KEY)",
+        help="bearer token for the chat endpoint (default: LITELLM_MASTER_KEY)",
     )
     parser.add_argument("--timeout", type=float, default=600)
     args = parser.parse_args()

@@ -18,8 +18,14 @@ jobs:
           version: latest
           args: check --line-length 90
       - run: docker compose -f docker-compose.yaml --profile llm --profile vision
-             --profile audio --profile utility --profile status --profile tools config --quiet
+             --profile audio --profile utility --profile status --profile tools --profile apps config --quiet
         env:
           HF_TOKEN: ci-placeholder
-          LLM_API_KEY: ci-placeholder
-      - run: bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh
+          LITELLM_MASTER_KEY: sk-ci-placeholder
+          LITELLM_DB_PASSWORD: ci-placeholder
+          RAG_DB_PASSWORD: ci-placeholder
+          LIBRECHAT_JWT_SECRET: ci-placeholder
+          LIBRECHAT_JWT_REFRESH_SECRET: ci-placeholder
+          LIBRECHAT_CREDS_KEY: ci-placeholder
+          LIBRECHAT_CREDS_IV: ci-placeholder
+      - run: bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh scripts/backup.sh

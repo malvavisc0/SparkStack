@@ -3,14 +3,25 @@
 SparkStack is designed for a trusted private network. Treat every port in the
 919x block as a LAN-only service and do not port-forward it to the internet.
 
-- **Chat (`:9193`)** requires `LLM_API_KEY` from `.env` as a bearer token
+- **Chat (`:9193`)** requires `LITELLM_MASTER_KEY` from `.env` as a bearer token
   (Strata `--api-key`, enforced on the chat and `/metrics` endpoints) and
   returns HTTP 401 without it. The same key is stored in
   `data/prometheus/strata_token` for Prometheus; the `data/prometheus`
   directory is mode `700` so other host accounts cannot read it.
-- **Everything else is unauthenticated.** Decisions, embeddings, reranking,
-  images, speech-to-text and text-to-speech are open to anyone who can reach the
-  host.
+- **Gateway (`:4000`) and web UI (`:3080`)** — LiteLLM enforces API keys
+  (master key plus Postgres-backed virtual keys) for all AI routes: chat,
+  embeddings, images, rerank, TTS, STT (`/stt/transcribe`), decisions
+  (`/v1/systemone`) and native image jobs. Model allow-lists apply to model
+  routes; in this open-source setup any valid gateway key can use pass-through
+  routes. LibreChat enforces its own user sessions. Both run on plain HTTP on the
+  LAN by request (TLS is not configured yet). The direct 919x service ports
+  remain open to anyone who can reach the host, so the gateway does not isolate
+  them until you firewall the direct ports.
+- **Direct ports are still unauthenticated.** Decisions, embeddings, reranking,
+  images, speech-to-text, text-to-speech and the metrics/status ports remain
+  open on the host itself even though every one of them has an authenticated
+  route through the LiteLLM gateway. Restrict the direct ports at the firewall/VPN
+  if the gateway should be the only entry point.
 - **Dozzle (`:9197`)** mounts `docker.sock` and runs with
   `DOZZLE_ENABLE_ACTIONS` and `DOZZLE_ENABLE_SHELL`, so it can start/stop
   containers and `exec` a shell into them from the UI. The `:ro` on the socket
@@ -25,4 +36,5 @@ SparkStack is designed for a trusted private network. Treat every port in the
 
 The safe deployment is a private LAN, a firewall, or a VPN. If you need remote
 access, put the Spark behind a VPN or an authenticating reverse proxy rather than
-opening the 919x ports directly.
+opening the 919x ports directly. TLS for the gateway/UI is a planned add-on;
+until then do not expose `:4000` or `:3080` beyond the trusted LAN.

@@ -12,7 +12,7 @@
 #     otherwise thrash. Utility and status are never touched.
 #   - append every action to ./data/watchdog.log
 #
-# The chat model (Strata / Flash-Next, ~77 GiB resident) is the memory anchor;
+# The chat model (Strata / Qwen4-35B-A3B, ~43 GiB model+cache) is the memory anchor;
 # vision/audio are cold profiles that clients start on demand. This only fires
 # when something outside the plan is eating memory.
 set -euo pipefail

@@ -17,25 +17,95 @@ DEFAULT_VOICE = os.environ.get("SPARKSTACK_TTS_VOICE", "imogen")
 VOICES_FILE = Path(__file__).resolve().parent.parent / "config" / "tts" / "voices.json"
 
 SERVER_LANGUAGES = (
-    "en_us", "en_gb", "fr_fr", "de", "es", "it", "pt_br", "ja", "cmn", "ko",
-    "ar", "bn", "bg", "cs", "da", "nl", "fi", "ka", "el", "gu", "he", "hi",
-    "hu", "id", "kn", "ms", "ml", "mr", "no", "or", "pl", "pa", "ro", "ru",
-    "sk", "sv", "tl", "ta", "te", "th", "tr", "uk", "ur", "vi",
+    "en_us",
+    "en_gb",
+    "fr_fr",
+    "de",
+    "es",
+    "it",
+    "pt_br",
+    "ja",
+    "cmn",
+    "ko",
+    "ar",
+    "bn",
+    "bg",
+    "cs",
+    "da",
+    "nl",
+    "fi",
+    "ka",
+    "el",
+    "gu",
+    "he",
+    "hi",
+    "hu",
+    "id",
+    "kn",
+    "ms",
+    "ml",
+    "mr",
+    "no",
+    "or",
+    "pl",
+    "pa",
+    "ro",
+    "ru",
+    "sk",
+    "sv",
+    "tl",
+    "ta",
+    "te",
+    "th",
+    "tr",
+    "uk",
+    "ur",
+    "vi",
 )
 LANGUAGE_ALIASES = {
-    "en": "en_us", "en-us": "en_us", "english": "en_us",
-    "en-gb": "en_gb", "british": "en_gb", "uk": "en_gb",
-    "de": "de", "de-de": "de", "german": "de", "deutsch": "de",
-    "es": "es", "es-es": "es", "spanish": "es", "espanol": "es", "español": "es",
-    "fr": "fr_fr", "fr-fr": "fr_fr", "french": "fr_fr",
-    "it": "it", "it-it": "it", "italian": "it",
-    "pt": "pt_br", "pt-br": "pt_br", "portuguese": "pt_br",
-    "ja": "ja", "ja-jp": "ja", "japanese": "ja",
-    "ko": "ko", "ko-kr": "ko", "korean": "ko",
-    "zh": "cmn", "zh-cn": "cmn", "chinese": "cmn", "mandarin": "cmn",
-    "ru": "ru", "ru-ru": "ru", "russian": "ru",
-    "ar": "ar", "arabic": "ar", "hi": "hi", "hindi": "hi",
-    "te": "te", "telugu": "te",
+    "en": "en_us",
+    "en-us": "en_us",
+    "english": "en_us",
+    "en-gb": "en_gb",
+    "british": "en_gb",
+    "uk": "en_gb",
+    "de": "de",
+    "de-de": "de",
+    "german": "de",
+    "deutsch": "de",
+    "es": "es",
+    "es-es": "es",
+    "spanish": "es",
+    "espanol": "es",
+    "español": "es",
+    "fr": "fr_fr",
+    "fr-fr": "fr_fr",
+    "french": "fr_fr",
+    "it": "it",
+    "it-it": "it",
+    "italian": "it",
+    "pt": "pt_br",
+    "pt-br": "pt_br",
+    "portuguese": "pt_br",
+    "ja": "ja",
+    "ja-jp": "ja",
+    "japanese": "ja",
+    "ko": "ko",
+    "ko-kr": "ko",
+    "korean": "ko",
+    "zh": "cmn",
+    "zh-cn": "cmn",
+    "chinese": "cmn",
+    "mandarin": "cmn",
+    "ru": "ru",
+    "ru-ru": "ru",
+    "russian": "ru",
+    "ar": "ar",
+    "arabic": "ar",
+    "hi": "hi",
+    "hindi": "hi",
+    "te": "te",
+    "telugu": "te",
 }
 
 
@@ -99,9 +169,18 @@ def load_voices() -> dict[str, dict[str, str]]:
     return voices
 
 
-def fetch_speakers(base: str, timeout: float) -> list[dict[str, Any]]:
+def fetch_speakers(
+    base: str,
+    timeout: float,
+    api_key: str | None = None,
+) -> list[dict[str, Any]]:
     """Return the default and session speakers known to the service."""
-    data = request_json(base + "/v2/speakers", method="GET", timeout=timeout)
+    data = request_json(
+        base + "/v2/speakers",
+        method="GET",
+        timeout=timeout,
+        api_key=api_key,
+    )
     speakers = data.get("speakers") if isinstance(data, dict) else None
     if not isinstance(speakers, list):
         fail("the service returned an invalid /v2/speakers response")
@@ -112,9 +191,10 @@ def resolve_voice(
     base: str,
     voice: str,
     timeout: float,
+    api_key: str | None = None,
 ) -> tuple[dict[str, Any], str, str]:
     """Resolve an alias or speaker id to (speaker, default language, label)."""
-    speakers = fetch_speakers(base, timeout)
+    speakers = fetch_speakers(base, timeout, api_key=api_key)
     voices = load_voices()
     by_id = {speaker.get("id"): speaker for speaker in speakers}
     if voice in voices:
@@ -148,9 +228,13 @@ def resolve_voice(
     )
 
 
-def print_voices(base: str, timeout: float) -> None:
+def print_voices(
+    base: str,
+    timeout: float,
+    api_key: str | None = None,
+) -> None:
     """Print friendly voice aliases resolved against the running service."""
-    speakers = fetch_speakers(base, timeout)
+    speakers = fetch_speakers(base, timeout, api_key=api_key)
     voices = load_voices()
     by_name = {speaker.get("original_name"): speaker for speaker in speakers}
     print(f"{'alias':10}  {'language':5}  {'speaker id':25}  label")
@@ -191,12 +275,18 @@ def main() -> None:
     parser.add_argument("--list-voices", action="store_true")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--api", default=DEFAULT_API, help="service base URL")
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("SPARKSTACK_API_KEY")
+        or os.environ.get("LITELLM_MASTER_KEY"),
+        help="bearer token for the LiteLLM gateway",
+    )
     parser.add_argument("--timeout", type=float, default=600)
     args = parser.parse_args()
 
     base = args.api.rstrip("/")
     if args.list_voices:
-        print_voices(base, args.timeout)
+        print_voices(base, args.timeout, api_key=args.api_key)
         return
     if args.text_file:
         try:
@@ -210,7 +300,9 @@ def main() -> None:
     if not text or not text.strip():
         parser.error("provide text, --text-file, or text on stdin")
 
-    speaker, default_language, label = resolve_voice(base, args.voice, args.timeout)
+    speaker, default_language, label = resolve_voice(
+        base, args.voice, args.timeout, api_key=args.api_key
+    )
     if args.language:
         language = canonical_language(args.language)
         if language is None:
@@ -235,6 +327,7 @@ def main() -> None:
         base + "/v1/audio/speech",
         payload=payload,
         timeout=args.timeout,
+        api_key=args.api_key,
     )
     elapsed = time.monotonic() - started
 

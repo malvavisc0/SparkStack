@@ -39,15 +39,31 @@ def main() -> None:
     parser.add_argument("--top-n", type=int, help="only print the best N")
     parser.add_argument("--json", action="store_true", help="print the raw response")
     parser.add_argument("--api", default=DEFAULT_API, help="service base URL")
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("SPARKSTACK_API_KEY")
+        or os.environ.get("LITELLM_MASTER_KEY"),
+        help="bearer token for the LiteLLM gateway",
+    )
+    parser.add_argument("--model", default="qwen3-reranker")
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
 
     if args.top_n is not None and args.top_n < 1:
         parser.error("--top-n must be positive")
     documents = read_documents(args)
-    payload = {"query": args.query, "documents": documents}
+    payload = {
+        "model": args.model,
+        "query": args.query,
+        "documents": documents,
+    }
     url = args.api.rstrip("/") + "/v1/rerank"
-    response: dict[str, Any] = request_json(url, payload=payload, timeout=args.timeout)
+    response: dict[str, Any] = request_json(
+        url,
+        payload=payload,
+        timeout=args.timeout,
+        api_key=args.api_key,
+    )
     results = sorted(
         response.get("results") or [],
         key=lambda result: result["relevance_score"],
@@ -64,7 +80,10 @@ def main() -> None:
         text = documents[index].replace("\n", " ").strip()
         print(f"{rank:2d}. {score:.6f}  {text[:110]}")
     usage: dict[str, Any] = response.get("usage") or {}
-    print(f"{usage.get('total_tokens', '?')} tokens")
+    tokens = usage.get("total_tokens")
+    if tokens is None:
+        tokens = (response.get("meta") or {}).get("billed_units", {}).get("total_tokens")
+    print(f"{tokens if tokens is not None else '?'} tokens")
 
 
 if __name__ == "__main__":

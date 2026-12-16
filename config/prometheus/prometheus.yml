@@ -13,7 +13,7 @@ scrape_configs:
 
   - job_name: strata
     # The Strata chat server (host process, profile `llm`) guards /metrics with
-    # the same LLM_API_KEY as the chat endpoint; ./sparkstack.sh up writes the
+    # the same LITELLM_MASTER_KEY as the chat endpoint; ./sparkstack.sh up writes the
     # token file this references (data/ is gitignored).
     authorization:
       credentials_file: /etc/prometheus/strata_token

@@ -18,6 +18,8 @@ address; `./sparkstack.sh server` prints it.
 | Image generation and editing | `:9196` | [image-api.md](image-api.md) | [flux_client.py](../scripts/flux_client.py) |
 | Speech to text | `:9191` | [speech-to-text-api.md](speech-to-text-api.md) | [transcribe_client.py](../scripts/transcribe_client.py) |
 | Text to speech | `:9192` | [text-to-speech-api.md](text-to-speech-api.md) | [tts_client.py](../scripts/tts_client.py) |
+| Gateway (LiteLLM, all AI services) | `:4000` | [apps.md](apps.md) | any OpenAI client / bundled scripts |
+| Web chat (LibreChat) | `:3080` | [apps.md](apps.md) | browser |
 | Metrics and dashboards | `:9199`, `:9200` | [metrics.md](metrics.md) | n/a |
 
 The clients use only the Python standard library and share helpers from
@@ -33,6 +35,7 @@ The other clients send requests as written.
   layout and download groups.
 - [operations.md](operations.md) — commands, profiles, startup and cache notes,
   watchdog setup and troubleshooting.
+- [apps.md](apps.md) — LiteLLM gateway, API keys, LibreChat and app data.
 - [security.md](security.md) — exposure, authentication and the Dozzle/Grafana
   trust boundary.
 - [metrics.md](metrics.md) — Prometheus, Grafana, node-exporter and the GPU

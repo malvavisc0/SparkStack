@@ -1,14 +1,19 @@
 # Text to speech
 
-The `tts-zonos3` service runs **ZONOS3-Mini** on port `:9192`. It is CPU-only
-(no GPU memory, no CUDA/NVFP4 kernel or driver dependency), serves 44.1 kHz
-mono audio, and includes 27 preset voices plus two-stage text normalization.
-The package uses the auditioned mixed **Q4_0-expert / Q8_0-mixer** PTQ backbone
-and the default `zac-keep2` decoder.
+The public TTS service on port `:9192` is `tts-api`, an OpenAI-compatible
+adapter in front of the CPU-only **ZONOS3-Mini** backend `tts-zonos3`. The
+backend uses no GPU memory (no CUDA/NVFP4/Marlin kernel or driver dependency),
+serves 44.1 kHz mono audio, and includes 27 preset voices plus two-stage text
+normalization. It uses the auditioned mixed **Q4_0-expert / Q8_0-mixer** PTQ
+backbone and the default `zac-keep2` decoder.
 
-- **OpenAI-compatible route:** `POST /v1/audio/speech`
-- **Native API:** `/v2/speakers`, `/v2/health`, `/v2/generate`, `/v2/controls`,
-  `/v2/capabilities`
+- **OpenAI-compatible route:** `POST /v1/audio/speech` (default MP3; WAV/PCM on
+  request; accepts friendly voice aliases or speaker ids)
+- **Health:** `GET /health` (also `/v2/health`)
+- **Native API:** `/v2/speakers`, `/v2/generate`, `/v2/controls`,
+  `/v2/capabilities` are proxied through the adapter
+- **Gateway:** `http://spark:4000/v1/audio/speech` with model `zonos3`, or
+  `POST /v1/audio/speech` with `LITELLM_MASTER_KEY`
 - **Client:** [`../scripts/tts_client.py`](../scripts/tts_client.py)
 - **Voice aliases:** [`../config/tts/voices.json`](../config/tts/voices.json)
 
@@ -59,26 +64,31 @@ The voice alias sets the default language (`imogen` → `en_gb`, `liesel` → `d
 ZONOS3 language code such as `en_us`, `en_gb`, `de`, `es`, `fr_fr`, `it`,
 `pt_br`, `ja`, `cmn`, `ko`, `ru`, `ar`, `hi`, `te`, and 40+ others.
 
-Direct API requests use the speaker id from `GET /v2/speakers` (the alias is a
-client-side convenience):
+The adapter accepts either a friendly alias or a speaker id. The gateway/LibreChat
+use model `zonos3`, voice aliases, and MP3 by default:
 
 ```bash
-curl http://spark:9192/v2/speakers
+curl http://spark:4000/v1/audio/speech \
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"zonos3","input":"SparkStack is up.","voice":"imogen"}' \
+  --output hello.mp3
 
+curl http://spark:9192/v2/speakers
 curl http://spark:9192/v1/audio/speech \
   -H 'Content-Type: application/json' \
   -d '{
     "model": "zonos3",
     "input": "SparkStack is up.",
-    "voice": "default_b78b28baf5c31a1d",
-    "language": "en_gb",
+    "voice": "imogen",
     "response_format": "wav"
   }' \
   --output hello.wav
 ```
 
-`GET /v2/speakers` always returns the authoritative ids; `original_name`
-matches the speaker file in `models/tts/ZONOS3-Mini/gguf/voices/`.
+`GET /v2/speakers` returns the authoritative speaker ids; `original_name`
+matches the speaker file in `models/tts/ZONOS3-Mini/gguf/voices/`. The adapter
+maps aliases and defaults the language from the voice.
 
 ## OpenAI-compatible speech request
 
@@ -88,20 +98,21 @@ matches the speaker file in `models/tts/ZONOS3-Mini/gguf/voices/`.
 |---|---|---|
 | `model` | required | Any string; use `zonos3` |
 | `input` | required | Text to speak |
-| `voice` | server default | A speaker id from `GET /v2/speakers` |
-| `response_format` | `pcm` on the raw API | Use `wav` for a 16-bit PCM mono 44.1 kHz WAV (buffered); `pcm` streams raw float32 mono 44.1 kHz |
-| `language` | `en_us` | Text normalization/pronunciation language code (`en_gb`, `de`, `es`, …) |
+| `voice` | `imogen` via adapter | Alias from `config/tts/voices.json` or speaker id from `GET /v2/speakers` |
+| `response_format` | `mp3` via adapter | `mp3` (LibreChat-compatible audio/mpeg), `wav` (16-bit PCM mono 44.1 kHz) or `pcm` (raw float32 mono 44.1 kHz); backend native default is `pcm` |
+| `language` | from voice alias | Text normalization/pronunciation language code (`en_gb`, `de`, `es`, …) |
 | `text_normalization` | `true` | Expands numbers, dates, currency and similar text |
 | `max_tokens` | server limit (2000 frames ≈ 133 s) | Frame budget for generated audio |
 | `seed` | random | Same seed + request reproduces the same audio |
 | `temperature`, `top_p`, `topk`, `repetition_penalty` | model defaults | Sampling controls (defaults: 0.75, 0.69, 80, 2.4) |
 | `speaker_mode`, `controls`, `speaker_embedding_*` | unset | Native ZONOS3 speaker/cloning and steering controls; see `/v2/capabilities` and `/v2/controls` |
 
-`response_format` must be set explicitly if you want WAV; the raw API defaults
-to streaming `pcm`. **MP3, ZIP and the VoiceDesign-era `speed` and `instruct`
-fields are not part of this service** — sending them returns a validation error.
-Use `language` for phrase pacing and the native `/v2/generate` controls for
-finer steering.
+The HTTP adapter defaults to MP3 so OpenAI clients and LibreChat can play it
+directly; request `wav` or `pcm` explicitly for raw formats. ZIP and the
+VoiceDesign-era `speed`/`instruct` fields are not supported. Use `language` for
+phrase pacing and native `/v2/generate` controls for finer steering. LibreChat's
+Speech tab is wired to this adapter through the gateway with aliases `imogen`,
+`rupert`, `liesel`, `wolfgang`, `ximena`, `rodrigo`.
 
 ## Python client
 
@@ -151,9 +162,11 @@ Measured with the default configuration on the GB10 (December 2026):
 - **`unknown voice '…'`** — use `./scripts/tts_client.py --list-voices`; aliases
   are in `config/tts/voices.json` and native ids come from `GET /v2/speakers`.
 - **422 / validation error** — an unsupported field (for example `speed`,
-  `instruct`, or `response_format: "mp3"`) was sent; use `wav` or `pcm`.
-- **Empty or missing audio** — check the service health at
-  `http://spark:9192/v2/health` and logs with
-  `./sparkstack.sh logs tts-zonos3`.
+  `instruct`, or ZIP format) was sent; use `mp3`, `wav` or `pcm`.
+- **Empty or missing audio** — check `http://spark:9192/health` and logs with
+  `./sparkstack.sh logs tts-api` / `./sparkstack.sh logs tts-zonos3`.
+- **Silent/raw bytes in another client** — old clients that sent no
+  `response_format` against the native backend got PCM; through the adapter the
+  default is valid MP3. Request WAV/PCM explicitly when you want those bytes.
 - **Audio stops at the limit** — a single request hit the ~133 s frame budget;
   split the text.

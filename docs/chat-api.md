@@ -1,44 +1,46 @@
 # Chat and vision
 
-The `llm` service runs **Qwen3.8-Flash-Next** (125B MoE, 6B active per token) on
-port `:9193`, served by **Strata on the host** — the engine talks to the GB10
-driver directly, so this is not a compose container. Weights are the NVFP4 GPTQ
-pack; MTP speculative decoding is on. The API is OpenAI-compatible (and
-Anthropic-compatible at `/v1/messages`), accepts text and images, supports tool
-calling, and returns reasoning separately from the answer.
+The `llm` service runs **Qwen4-35B-A3B** (`UD-Q4_K_XL`, 35B MoE, 3B active per
+token) on port `:9193`, served by **Strata on the host** — the engine talks to
+the GB10 driver directly, so this is not a compose container. Weights are
+Unsloth's UD-Q4_K_XL GGUF (97.7% top-answer agreement / KL 0.015 against BF16 in
+Strata's checks); MTP speculative decoding is on. The API is OpenAI-compatible
+(and Anthropic-compatible at `/v1/messages`), accepts text and images, supports
+tool calling, and returns reasoning separately from the answer.
 
-The service runs the full 262K context window (262,144 tokens). Thinking is
-enabled by default. On the Spark: coding answers decode at about 47–73
-tokens/s, and prefill runs at about 2,200 tokens/s — a 128K prompt reads in
-under a minute, a full 262K prompt in about 2.
+The service is configured with a 262K context window (262,144 tokens); the
+Qwen4 family supports up to 1M if you raise `--max-context` in the Strata run
+config. Thinking defaults to `high` effort. Qwen4-35B-A3B reads prompts much
+faster than the previous 125B model and keeps all its experts resident in the
+GPU cache, which is what makes multi-turn chat responsive.
 
 ## Quick start
 
 `scripts/chat_client.py` uses the OpenAI chat route and the recommended sampling
 settings. It needs Python 3.10 or newer and no packages. It reads the bearer
-token from `LLM_API_KEY`.
+token from `LITELLM_MASTER_KEY`.
 
 ```bash
-export LLM_API_KEY=$(sed -n 's/^LLM_API_KEY=//p' .env)
+export LITELLM_MASTER_KEY=$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env)
 ./scripts/chat_client.py "Explain unified memory in one sentence." --no-thinking
 ./scripts/chat_client.py "Write a short product update." --stream --stats
 ```
 
 The client sends an 8,192 token budget, with 0.6 temperature, 0.95 top_p and
 top_k 20. Point it at another host with `--api` or `SPARKSTACK_CHAT_URL`, and
-pass the key with `--api-key` or `LLM_API_KEY`.
+pass the key with `--api-key` or `LITELLM_MASTER_KEY`.
 
 ## Request
 
-The endpoint is `POST /v1/chat/completions`. It requires the `LLM_API_KEY` from
+The endpoint is `POST /v1/chat/completions`. It requires the `LITELLM_MASTER_KEY` from
 `.env` as a bearer token; requests without it return HTTP 401.
 
 ```bash
 curl http://spark:9193/v1/chat/completions \
-  -H "Authorization: Bearer $LLM_API_KEY" \
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "qwen3.8-flash-next-nvfp4",
+    "model": "qwen4-35b-a3b",
     "messages": [{"role": "user", "content": "Explain unified memory in one sentence."}],
     "temperature": 0.6,
     "top_p": 0.95,
@@ -58,35 +60,59 @@ Thinking is controlled with `chat_template_kwargs`:
 
 | Mode | Value | Use it for |
 |---|---|---|
-| Default | omit | Maximum effort — the template defaults to `xhigh`. |
-| Explicit max | `{"reasoning_effort": "max"}` | Same as default (`high`/`xhigh`/`max` are all the top level). |
-| Fast | `{"enable_thinking": false}` | Extraction, routing, tests, short answers. |
-| Tuned | `{"reasoning_effort": "low"}` or `"medium"` | Shorter thinking traces; not fully off. |
+| Default | omit | `high` effort — the Qwen4 template default. |
+| Max | `{"reasoning_effort": "xhigh"}` | Deepest thinking; also accepts `max` as an alias. |
+| Fast | `{"enable_thinking": false}` or `{"reasoning_effort": "off"}` | Extraction, routing, tests, short answers; verified 0 reasoning tokens. |
+| Brief | `{"reasoning_effort": "low"}` | Short thinking traces. |
+| Medium | `{"reasoning_effort": "medium"}` | Mapped to `high` by the Qwen4 template. |
 
 `enable_thinking: false` is a real off switch (verified: 0 reasoning tokens).
-Reasoning effort defaults to maximum (`xhigh`) — a request that sets nothing
-gets the deepest thinking the model does.
+Do not send a conflicting level with `enable_thinking: false`; the Qwen4
+dialect rejects that combination. Reasoning default is `high` (not `xhigh`).
 
 Reasoning tokens share the `max_tokens` budget. A 512 token budget can fill with
 reasoning and leave `content` empty, with `finish_reason: "length"`. Use 8,192
 tokens for reasoning work. If a response ends with `length` and no content,
 raise the budget or pass `--no-thinking`.
 
-Measured on the Spark (Strata, NVFP4 GPTQ pack, MTP drafting):
+Measured on the Spark with Strata, Qwen4-35B-A3B `UD-Q4_K_XL`, full stack
+resident (thinking off for the prefill rows):
 
 | Request | Time | Output |
 |---|---|---|
-| Short answer, thinking off | ~0.2 s TTFT | answer immediate |
-| Python code answer, thinking on | 5.5–6.5 s | ~256 tokens, 47–73 tokens/s |
-| Serial benchmark (strata bench) | p95 TTFT 0.09 s | 50.9 tokens/s |
-| Mixed benchmark (4 requests) | p95 latency 5.6 s | 45.6 tokens/s |
-| Prefill, 36K-token prompt | 16 s | ~2,200 tokens/s |
-| Prefill, 132K-token prompt | 58 s | ~2,280 tokens/s |
-| Image question (2×2 PNG) | ~2 s | correct, vision path verified |
+| Prefill, 4.6K-token prompt | 1.84 s | ~2,520 tokens/s |
+| Prefill, 18.5K-token prompt | 6.70 s | ~2,760 tokens/s |
+| Prefill, 37K-token prompt | 13.34 s | ~2,770 tokens/s |
+| Repeat 18.5K prompt | 0.06 s | prefix cache hit |
+| 200-token answer (short prompt) | 3.84 s | ~52 tokens/s |
+| Sanity: "17 * 23?" | <1 s | `391` |
 
-The streaming rate is the completion rate including the prompt and first token,
-so it is a lower bound. Repeated prompts hit the conversation cache (8 GiB
-parking) and return in well under a second.
+The parked conversation cache is capped at `STRATA_CONVERSATION_CACHE_MIB=2048`;
+repeated prompts still hit it and the engine's prefix cache returns them almost
+instantly.
+
+### Concurrency and cache
+
+The `sparkstack` profile serves Strata with `parallel=2` by default
+(`STRATA_PARALLEL` in `.env`, applied by `scripts/strata-install.sh`). Strata
+allocates about 3.03 GiB of KV session memory per slot: 2 slots take 6.05 GiB,
+4 slots take 12.10 GiB. On four simultaneous short requests with the full stack
+resident, `parallel=2` finished in 5.86 s wall time (18.0 GiB available at
+minimum) while `parallel=4` finished in 4.70 s wall time (10.8 GiB available).
+`parallel=2` keeps two conversations truly concurrent and leaves headroom for
+vision/audio cold profiles.
+
+Raise it for chat-heavy use with
+`strata profile set sparkstack parallel=4`, then restart chat
+(`strata runtime stop --profile sparkstack && ./sparkstack.sh up llm`), or set
+`STRATA_PARALLEL=4` before re-running the installer. Use `parallel=1` when image
+or audio work needs the extra ~3 GiB.
+
+The 2 GiB parked-conversation cache was verified with two multi-turn tests:
+after a 14K-token first turn, the follow-up took ~0.22 s with 14,309 cached
+tokens; after a 42K-token first turn, the follow-up took ~0.21 s with 42,047
+cached tokens. Raising the cap is not needed for typical SMB threads and only
+reduces memory headroom.
 
 ## Streaming
 
@@ -157,15 +183,15 @@ image options.
 ```
 
 With the OpenAI SDK, set `base_url="http://spark:9193/v1"` and pass the
-`LLM_API_KEY` value as `api_key`. Requests with a missing or wrong key return
+`LITELLM_MASTER_KEY` value as `api_key`. Requests with a missing or wrong key return
 HTTP 401.
 
 ## Settings
 
 | Setting | Default | Notes |
 |---|---|---|
-| `model` | `qwen3.8-flash-next-nvfp4` | Only one chat model is served; any name is accepted and mapped to it. |
-| `api_key` | `$LLM_API_KEY` | Bearer token; required. |
+| `model` | `qwen4-35b-a3b` | Only one chat model is served; any name is accepted and mapped to it. |
+| `api_key` | `$LITELLM_MASTER_KEY` | Bearer token; required. |
 | `temperature` | 0.6 | Recommended by the model card. Use 0 for repeatable tests. |
 | `top_p` | 0.95 | Recommended by the model card. |
 | `top_k` | 20 | Recommended by the model card. |
@@ -177,7 +203,7 @@ HTTP 401.
 
 ## Troubleshooting
 
-- HTTP 401: send `Authorization: Bearer $LLM_API_KEY` using the value from
+- HTTP 401: send `Authorization: Bearer $LITELLM_MASTER_KEY` using the value from
   `.env`.
 - `content` is empty and `finish_reason` is `length`: reasoning used the whole
   budget. Raise `max_tokens` or disable thinking.
@@ -188,7 +214,7 @@ HTTP 401.
 - Images fail: send PNG or JPEG data URLs. The client sets the MIME type from
   the file extension.
 - Long prompts: the prompt, history, images and answer share the 262K window.
-  Prefill runs at roughly 2,200 tokens/s (128K in under a minute). Prompts
+  Qwen4-35B-A3B prefill is much faster than the previous 125B model; prompts
   larger than the window are rejected with HTTP 400, never truncated.
 
 The service is the host-side Strata profile `sparkstack` (managed by

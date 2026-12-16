@@ -10,11 +10,37 @@ clip took 4.1 s on the previous build, and a 41.5 s narration took 8.7 s. The
 first request after a restart can take several minutes while the alignment and
 diarization models load.
 
-This build uses WhisperX 3.8.6 with the pyannote 3.1 diarization pipeline. The
-pipeline uses AgglomerativeClustering, so it does not load the gated
-community-1 PLDA model. If diarization cannot be loaded, the service returns
-the transcription without speaker labels and logs a warning; restart it after
-fixing access.
+This build uses WhisperX 3.8.6 with the pyannote 3.1 diarization pipeline by
+default. The pipeline uses AgglomerativeClustering, so it does not load the
+gated community-1 PLDA model. If diarization cannot be loaded, the service
+returns the transcription without speaker labels and logs a warning; restart it
+after fixing access.
+
+To try `pyannote/speaker-diarization-community-1` (published DER gains: AMI
+headset 17.0 vs 18.8, DIHARD 20.2 vs 21.4), accept that gated model's terms with
+the `HF_TOKEN` account, set `DIARIZATION_MODEL=pyannote/speaker-diarization-community-1`
+in `.env`, and restart the audio profile. The service already reads the variable
+and skips the 3.1 PLDA patch for community-1. Access is gated separately from
+the 3.1 terms; without approval the service falls back to transcription-only
+with speaker labels disabled.
+
+
+## OpenAI-compatible text route
+
+`POST /v1/audio/transcriptions` accepts multipart `file` (plus optional
+`language`, `model`, `response_format`, `prompt`, `temperature`) and returns
+`{"text": "..."}`. It is text-only: it skips alignment and diarization and is
+fast after the first warm-up request. LibreChat's microphone/Speech tab uses this
+route through the gateway model `whisper-large-v3`
+(`http://spark:4000/v1/audio/transcriptions`). The full `/transcribe` route
+below remains the default for speaker-labelled, timestamped JSON.
+
+```bash
+curl http://spark:4000/v1/audio/transcriptions \
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+  -F file=@clip.wav -F model=whisper-large-v3 -F language=en
+# {"text":"..."} — no speakers or timestamps
+```
 
 ## Quick start
 
@@ -112,7 +138,12 @@ smaller and lets you recover from a failed chunk.
 - Connection refused: start the audio profile with `./sparkstack.sh up audio`.
 - The first real request is slow: WhisperX loads the aligner and diarizer on
   demand. `./sparkstack.sh test` checks `/health` only, so send a short clip after
-  a restart to warm the transcription path.
+  a restart to warm the transcription path. `./sparkstack.sh eval` exercises the
+  core services, and `scripts/transcribe_client.py` is the quickest manual clip
+  check.
+- Speaker labels are missing even with a token: check the logs for
+  `Diarization unavailable`. For 3.1/community-1 the HF account must have
+  accepted that model's gated terms; correcting access requires a restart.
 - Speaker labels swap between similar voices: pass `num_speakers`, or use
   `min_speakers` and `max_speakers` on longer recordings.
 - Language detection is wrong on a short clip: pass the language code directly.
@@ -120,3 +151,25 @@ smaller and lets you recover from a failed chunk.
 
 The service definition lives in `docker-compose.yaml`. General stack setup is
 covered in the [README](../README.md).
+
+## Evaluated upgrades (not yet default)
+
+- **pyannote community-1** — the compose service already reads
+  `DIARIZATION_MODEL`; set it to `pyannote/speaker-diarization-community-1` after
+  accepting that model's separate gated terms with the `HF_TOKEN` account and
+  restart the audio profile. The current account has not been approved for
+  community-1, so the default stays 3.1 until that gate is accepted and a
+  labelled-audio DER check is done. Published gains: AMI headset DER 17.0 vs
+  18.8, DIHARD 20.2 vs 21.4.
+- **Qwen3-ASR-1.7B** (Apache-2.0, 30 languages + 22 Chinese dialects) was
+  prototyped on the Spark in December 2026. Loading the 4.7 GB BF16 model took
+  30.5 s (peak 4.7 GB GPU memory); warm transcription took 1.2–1.5 s per
+  7–12 s clip (about 5–8× real time) and handled English, German, Spanish,
+  digits, dates and emails accurately. It is not wired into the default
+  `/transcribe` service yet because word timestamps require the separate
+  Qwen3-ForcedAligner-0.6B model and speaker labels still need pyannote; a
+  dedicated container/wrapper and a quality comparison against WhisperX are the
+  next step. Whisper large-v3 remains the multilingual (99-language) default.
+- **Whisper large-v3-turbo** (809M) is a smaller same-family fallback (99
+  languages, 809 RTFx vs 471 on H200 leaderboards, slightly higher WER 8.75% vs
+  8.24%); not adopted because the quality-first SMB stack keeps large-v3.

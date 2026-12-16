@@ -733,7 +733,7 @@ html:not(.js) .needs-js,
   color: var(--candle);
 }
 
-/* 01: the 128 GB budget. Segment widths are the GB figures: 75 + 20 + 25 + 8 = 128. */
+/* 01: the 128 GB budget. Segment widths are the GB figures: 48 + 20 + 25 + 35 = 128. */
 .budget {
   display: flex;
   flex-direction: column;
@@ -793,7 +793,7 @@ html:not(.js) .needs-js,
 }
 .key--chat,
 .seg--chat {
-  flex: 75 1 0;
+  flex: 48 1 0;
 }
 .key--util,
 .seg--util {
@@ -805,7 +805,7 @@ html:not(.js) .needs-js,
 }
 .key--free,
 .seg--free {
-  flex: 8 1 0;
+  flex: 35 1 0;
 }
 .key__name {
   color: var(--ink-3);
@@ -856,11 +856,11 @@ html:not(.js) .needs-js,
   transform: scaleX(1);
 }
 .seg--free::after {
-  /* watchdog line: 3 GiB below the top of the 8 GB of headroom */
+  /* watchdog line: 3 GiB below the top of the 35 GB of headroom */
   position: absolute;
   top: 0;
   bottom: -0.5rem;
-  left: 59.75%;
+  left: 91.4%;
   border-left: 1.5px dashed var(--candle);
   content: "";
 }

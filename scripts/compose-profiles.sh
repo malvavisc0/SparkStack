@@ -6,9 +6,10 @@
 compose_services_for() {
   case "$1" in
     vision)  echo "image-flux3" ;;
-    audio)   echo "whisper-x tts-zonos3" ;;
+    audio)   echo "whisper-x tts-zonos3 tts-api" ;;
     utility) echo "d1-decide embeddings reranker" ;;
     status)  echo "status dozzle prometheus grafana node-exporter gpu-exporter" ;;
+    apps)    echo "litellm litellm-db librechat librechat-db vectordb rag_api rag-rerank" ;;
     tools)   echo "tools" ;;
     *) return 1 ;;
   esac

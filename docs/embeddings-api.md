@@ -12,29 +12,74 @@ coffee mug on a wooden table" and about 0.49 against unrelated sentences.
 ## Quick start
 
 `scripts/embed_client.py` accepts text and images, batches them into one request,
-and prints a cosine matrix.
+applies the model's task prefixes, and prints a cosine matrix.
 
 ```bash
+# query + documents (and an image, which takes no prefix) in one call
 ./scripts/embed_client.py \
-  "a ceramic coffee mug on a wooden table" \
-  "a red fox in the snow" \
+  "What causes the northern lights?" \
+  --document "Charged particles from the sun cause the northern lights." \
+  --document "The Eiffel Tower is in Paris." \
   --image mug.png
 ```
 
+Positional texts use the query prefix by default (`--task search`); `--document`
+adds document-role inputs to the same batch; `--role document` treats all
+positional texts as documents. `--title` supplies a real title for positional
+documents; omit it for `title: none`. `--task none` disables prefixes for
+comparison with raw vectors.
+
 ```text
-[0] text "a ceramic coffee mug on a wooden table"  dim=768 norm=1.000
-[1] text "a red fox in the snow"  dim=768 norm=1.000
-[2] image mug.png  dim=768 norm=1.000
+[0] text(query) "What causes the northern lights?"  dim=768 norm=1.000
+[1] text(document) "Charged particles from the sun cause the northern lights."  dim=768 norm=1.000
+[2] text(document) "The Eiffel Tower is in Paris."  dim=768 norm=1.000
 cosine:
                0       1       2
-0          1.000   0.495   0.712
-1          0.495   1.000   0.489
-2          0.712   0.489   1.000
-151 input tokens
+0          1.000   0.865   0.566
+1          0.865   1.000   0.607
+2          0.566   0.607   1.000
+48 input tokens
 ```
 
 For a single input, the client prints the dimension, norm and the first eight
 values. Use `--json` for the raw response and `--out vectors.json` to save it.
+
+## Task prefixes
+
+EmbeddingGemma 2 is trained with short task prefixes on **text** inputs. The
+prefix steers the vector for the downstream task and is omitted by default by
+llama.cpp, so the client applies it and API callers should do the same. Media
+inputs (images, audio, video) take **no** prefix.
+
+| Task | `--task` | Query text | Document text |
+|---|---|---|---|
+| Search / RAG | `search` (default) | `task: search result \| query: {q}` | `title: {title or none} \| text: {doc}` |
+| Question answering | `qa` | `task: question answering \| query: {q}` | `title: {title or none} \| text: {passage}` |
+| Fact checking | `fact-checking` | `task: fact checking \| query: {claim}` | `title: {title or none} \| text: {evidence}` |
+| Code search | `code` | `task: code retrieval \| query: {q}` | `title: {filename} \| text: {code}` |
+| Classification | `classification` | `task: classification \| query: {x}` (same for all) | — |
+| Clustering | `clustering` | `task: clustering \| query: {x}` (same for all) | — |
+| Similarity | `similarity` | `task: sentence similarity \| query: {x}` (same for all) | — |
+
+For retrieval, the query and corpus items must be embedded with their matching
+prefixes (the client does this when you pass `--role query` vs
+`--role document`). Mixing prefixed and unprefixed vectors gives silent quality
+loss. For multimodal queries, prefix the text parts and leave `image_url`,
+`input_audio` and `input_video` parts unprefixed.
+
+The prebuilt LibreChat RAG API (`rag_api`) sends plain text to
+`/v1/embeddings` for both ingestion and `/query` and has no task-prefix
+controls. This stack therefore keeps LibreChat vectors **raw and consistent**
+on both sides rather than mixing prefixed queries with unprefixed chunks. In
+the bundled golden set, prefixes improve the average relevant-vs-irrelevant
+cosine gap (about 0.21 prefixed vs 0.17 raw). Using prefixes inside LibreChat
+would require a patched RAG image plus a full re-index of `data/rag-db`; direct
+API callers and `scripts/embed_client.py` should apply the prefixes above.
+
+Optional storage optimization: the model supports Matryoshka truncation to
+512/256/128 dimensions. 256 dimensions keep roughly 98% of text quality at
+one-third the storage; re-normalize after truncating. Keep the same dimension
+for queries and documents.
 
 ## Request
 

@@ -54,7 +54,23 @@ Reranking costs one forward pass per document, so keep the candidate set bounded
 
 ## Model choice
 
-The default is `Qwen3-Reranker-0.6B` in Q8_0. On MTEB AskUbuntuDupQuestions, the Q8_0 build scored 0.6677 NDCG@10, within 0.2% of the F16 model. The 4B model scored about 0.70 and costs several times the compute and uses 2.3 GB in Q4_K_M. The service loads one model; switch by changing the compose command and downloading the larger file.
+The default is `Qwen3-Reranker-0.6B` in Q8_0. On MTEB AskUbuntuDupQuestions, the Q8_0 build scored 0.6677 NDCG@10, within 0.2% of the F16 model. The 4B model scored about 0.70 and uses 2.4 GB in Q4_K_M.
+
+**A/B on the Spark (Dec 2026, 18 SMB queries, 8 documents each, English/German/Spanish):**
+
+| Model | Mean NDCG@5 | Mean MRR | Median latency (8 docs) |
+|---|---|---|---|
+| Qwen3-Reranker-0.6B Q8_0 | 0.879 | 1.000 | 39 ms |
+| Qwen3-Reranker-4B Q4_K_M | 0.879 | 1.000 | 64 ms |
+
+Rankings were identical on every query in both the easy and harder near-miss
+sets; the 4B used ~1.8 GB more memory and was ~1.6× slower. The 0.6B stays the
+default for SMB latency/memory; the 4B file is downloaded at
+`models/reranker/Qwen3-Reranker-4B.Q4_K_M.gguf` if you want to test it on your
+own retrieval data. Switch without editing compose by setting
+`RERANK_MODEL_FILE=Qwen3-Reranker-4B.Q4_K_M.gguf` in `.env` and restarting the
+utility profile (`./sparkstack.sh up utility`). Re-measure latency with the
+full stack resident before keeping it.
 
 The context is 8,192 tokens for the query plus one document. Longer documents are truncated. Split long passages before reranking.
 

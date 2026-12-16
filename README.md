@@ -8,7 +8,7 @@ your LAN — agents, apps, other machines — are its clients:
 
 | Port | Endpoint | Serves | Guide |
 |---|---|---|---|
-| `:9193` | `POST /v1/chat/completions` | 27B chat + vision | [chat](docs/chat-api.md) |
+| `:9193` | `POST /v1/chat/completions` | Qwen4-35B-A3B chat + vision | [chat](docs/chat-api.md) |
 | `:9194` | `POST /v1/systemone` | one-shot decisions (text/image/video) | [decisions](docs/decisions-api.md) |
 | `:9195` | `POST /v1/embeddings` | text/image/video/audio embeddings | [embeddings](docs/embeddings-api.md) |
 | `:9198` | `POST /v1/rerank` | cross-encoder reranking | [reranking](docs/reranking-api.md) |
@@ -19,6 +19,8 @@ your LAN — agents, apps, other machines — are its clients:
 | `:9197` | browser | container logs | — |
 | `:9199` | browser | Prometheus metrics | [metrics](docs/metrics.md) |
 | `:9200` | browser | Grafana dashboards | [metrics](docs/metrics.md) |
+| `:4000` | LiteLLM gateway | authenticated one-stop API: chat, embeddings, images, rerank, TTS, STT, decisions | [apps](docs/apps.md) |
+| `:3080` | browser | LibreChat team UI (auth + chat + RAG file search + voice + image agents) | [apps](docs/apps.md) |
 
 Prefix any endpoint with your Spark's LAN address. `./sparkstack.sh server`
 prints the full map anytime. Set a static DHCP lease so the address never
@@ -26,18 +28,20 @@ surprises you.
 
 What you get: **chat with vision, a decision model, a reranker, multimodal
 embeddings, image generation, speech-to-text and text-to-speech** behind one LAN
-address, with Prometheus metrics and Grafana dashboards. Your own AI backend with
+address, plus an API-key gateway (LiteLLM) and a team web UI (LibreChat), with
+Prometheus metrics and Grafana dashboards. Your own AI backend with
 no API bills, no rate limits and no data leaving your LAN — for private coding
 agents, RAG over your own documents and media, local voice assistants, batch
 image generation and routing inside agent loops.
 
-**The chat model is the product.** It runs Qwen3.8-Flash-Next, a 125B MoE
-(6B active) with text and image input, served by Strata on the host with the
-full 262K context, MTP speculative decoding and tool calling — ~2,200 tok/s
-prefill and ~50–70 tok/s decode on the Spark. Decisions, embeddings and
-reranking run on llama.cpp; images on stable-diffusion.cpp. Chat, utility and
-status fit in the Spark's 128 GB unified memory with room to spare; vision and
-audio are cold profiles started on demand.
+**The chat model is the product.** It runs Qwen4-35B-A3B (UD-Q4_K_XL, 35B MoE,
+3B active) with text and image input, served by Strata on the host with a 262K
+context configured (1M capable), MTP speculative decoding and tool calling —
+fast prefill and responsive decode on the Spark. Decisions, embeddings and
+reranking run on llama.cpp; images run FLUX.3 Image Klein NVFP4/BF16 on
+ComfyUI. Chat, utility, status and apps fit in the Spark's 128 GB unified
+memory with ample headroom; vision and audio are cold profiles started on
+demand.
 
 ## Install (on the Spark)
 
@@ -49,15 +53,17 @@ Docker images). `install` checks the tooling and installs `uv` if needed.
 
    ```bash
    git clone https://github.com/malvavisc0/SparkStack.git && cd SparkStack
-   cp .env.example .env    # put your Hugging Face token and LLM_API_KEY in .env
+   cp .env.example .env    # put your Hugging Face token in .env
    ```
 
-   (Token: huggingface.co → Settings → Access Tokens.)
+   (Token: huggingface.co → Settings → Access Tokens. The single shared
+   `LITELLM_MASTER_KEY` and other app secrets are generated automatically into
+   `.env` if left as placeholders.)
 
 2. **Accept the FLUX.3 license** with that same account at
-   <https://huggingface.co/black-forest-labs/flux-3-image-klein> — required for
-   the VAE (`ae.safetensors`). Approval is instant; without it `install` fails on
-   the image model download.
+   <https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy> — required
+   for the image weights, text encoder and VAE in that gated repo. Approval is
+   instant; without it `install` fails on the image model download.
 
 3. Install:
 
@@ -66,9 +72,9 @@ Docker images). `install` checks the tooling and installs `uv` if needed.
    ```
 
 `install` downloads the models (chat via `scripts/strata-install.sh`, pinned by
-`STRATA_REF`; ~10 GB for the other services), builds the llama.cpp,
-stable-diffusion.cpp and ZONOS3-Mini images, starts everything and prints the
-endpoint map. Once it finishes, open `http://spark:9190`
+`STRATA_REF`; ~36 GB for the other services), builds the llama.cpp, ComfyUI and
+ZONOS3-Mini images, pulls the LiteLLM/LibreChat app images, starts everything and
+prints the endpoint map. Once it finishes, open `http://spark:9190`
 — all cards green means healthy. Replace `spark` with the LAN address printed by
 `./sparkstack.sh server`. After the first `install` or `up`, run
 `./sparkstack.sh test`: it waits for each service to finish loading, then fires a
@@ -97,11 +103,11 @@ Replace `spark` with your Spark's LAN hostname or IP; `./sparkstack.sh server`
 prints it.
 
 ```bash
-curl http://spark:9193/v1/chat/completions \
-  -H "Authorization: Bearer $LLM_API_KEY" \
+curl http://spark:4000/v1/chat/completions \
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "qwen3.8-flash-next-nvfp4",
+    "model": "sparkstack-chat",
     "messages": [{"role": "user", "content": "Explain unified memory in one paragraph."}]
   }'
 ```
@@ -111,52 +117,64 @@ timings and a standard-library Python client: [docs/README.md](docs/README.md).
 
 ## Models
 
-~150 GB of weights, quantized for the 128 GB budget. Every service's model and
+~110 GB of weights (including the prepared Qwen4 model), sized for the 128 GB budget. Every service's model and
 source repository, with the full license and per-file breakdown, is in
 [models.md](docs/models.md).
 
 | Service | Models | Footprint | Source |
 |---|---|---|---|
-| Chat + vision | Qwen3.8-Flash-Next NVFP4 GPTQ (Strata, MTP drafting) | ~68 GB resident | [Flash-Next NVFP4](https://huggingface.co/Maximilian228/Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata) |
+| Chat + vision | Qwen4-35B-A3B UD-Q4_K_XL (Strata, MTP drafting) | ~43 GB model+cache | [Qwen4 GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (from [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)) |
 | Decisions | d1-2B Q8_0 + mmproj | ~2.0 GB | [d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
 | Embeddings | EmbeddingGemma 2 Q8_0 + mmproj | ~825 MB | [EmbeddingGemma 2](https://huggingface.co/unsloth/embeddinggemma-2-GGUF) |
 | Reranking | Qwen3-Reranker-0.6B Q8_0 | ~610 MB | [Qwen3-Reranker](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |
-| Images | FLUX.3 Image Klein Q8_0 + Qwen3-VL-4B text encoder + VAE | ~11 GB | [FLUX.3](https://huggingface.co/unsloth/flux-3-image-klein-GGUF) · [Qwen3-VL](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF) · [VAE](https://huggingface.co/black-forest-labs/flux-3-image-klein) |
+| Images | FLUX.3 Image Klein NVFP4 (default) + BF16 (quality toggle), Qwen3-VL-4B BF16 text encoder, FLUX.2 VAE (ComfyUI) | ~26 GB | [FLUX.3 Image Klein ComfyUI](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy) |
+| Hires upscalers | RealESRGAN_x4, 4x-UltraSharp, SeedVR2-3B NVFP4 + VAE | ~2.6 GB | [Real-ESRGAN](https://huggingface.co/ai-forever/Real-ESRGAN) · [UltraSharp](https://huggingface.co/Afizi/4x-UltraSharp.pth) · [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) |
 | Speech-to-text | Whisper large-v3 + pyannote speaker-diarization-3.1 | ~3 GB | [Whisper](https://huggingface.co/Systran/faster-whisper-large-v3) · [pyannote](https://huggingface.co/pyannote/speaker-diarization-3.1) |
 | Text-to-speech | ZONOS3-Mini ggml Q4_0/Q8_0 PTQ | ~1.1 GB model, ~1.85 GB RAM (CPU-only) | [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) |
-| Hires upscaler (optional) | RealESRGAN_x4 | 64 MB | [Real-ESRGAN](https://huggingface.co/ai-forever/Real-ESRGAN) |
 
 FLUX.3 and pyannote are gated: accept their terms with the same HF account as
-`HF_TOKEN`. WhisperX downloads language-specific alignment models into
-`data/whisper-data` on demand. Optional LoRAs and upscalers go in
-`models/flux3/loras/` and `models/flux3/upscalers/`.
+`HF_TOKEN`. pyannote community-1 is optional and separately gated. WhisperX
+downloads language-specific alignment models into `data/whisper-data` on
+demand. Alternate ESRGAN upscalers go in
+`models/flux3-klein-comfy/upscale_models/`; SeedVR2 files live alongside the
+FLUX models.
 
 ## Operate
 
 | Command | What it does |
 |---|---|
-| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status; `vision`/`audio` are cold) |
+| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status + apps; `vision`/`audio` are cold) |
 | `./sparkstack.sh down` | stop the stack |
 | `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
 | `./sparkstack.sh update` | rebuild images, restart what was running |
 | `./sparkstack.sh logs <service>` | follow one service's logs |
 | `./sparkstack.sh server` | print the LAN address and endpoint map |
+| `./sparkstack.sh eval` | run golden SMB quality/health checks → `data/evals/latest.json` |
+| `./sparkstack.sh alerts` | show how to enable Gatus webhook/email alerts |
+| `./sparkstack.sh backup [dir]` | back up config, app data and database dumps |
 
 Full command list, profiles, startup and cache behavior, watchdog setup and
 troubleshooting: [operations.md](docs/operations.md).
 
 ## Security
 
-The chat API requires `LLM_API_KEY`; everything else is unauthenticated. This
-stack is built for a trusted private LAN, not the public internet: Dozzle can
-control Docker, Grafana allows anonymous viewing, and the 919x block should not
-be port-forwarded. Read [security.md](docs/security.md) before exposing anything.
+The LiteLLM gateway (`:4000`) enforces API keys and now fronts every AI
+service — chat, embeddings, images, rerank, TTS, STT (via `/stt/transcribe`)
+and decisions (via `/v1/systemone`); LibreChat (`:3080`) has local user
+accounts. `LITELLM_MASTER_KEY` is now the single shared key for gateway admin,
+Strata chat, Prometheus and LibreChat; `LLM_API_KEY` was removed. Virtual keys
+(`/key/generate`) remain available for per-app least privilege. The direct 919x services are still reachable on
+the LAN without authentication, TLS is not configured by request, Dozzle can
+control Docker and Grafana allows anonymous viewing — keep 919x/4000/3080 on a
+trusted LAN and do not port-forward them. See [security.md](docs/security.md)
+and [apps.md](docs/apps.md).
 
 ## Documentation
 
 - [Service guides](docs/README.md) — per-endpoint request shapes, clients and timings
 - [Models and hardware](docs/models.md) — full model table, licenses, footprint and storage
 - [Operations](docs/operations.md) — commands, profiles, caches, watchdog, troubleshooting
+- [Apps](docs/apps.md) — LiteLLM gateway, API keys and LibreChat
 - [Security](docs/security.md) — exposure, authentication and trust boundaries
 - [Metrics](docs/metrics.md) — Prometheus, Grafana, node-exporter and the GPU collector
 

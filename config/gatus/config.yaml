@@ -36,8 +36,7 @@ endpoints:
 
   - name: FLUX.3 image
     group: apis
-    # sd-server has no /health; its embedded web UI at "/" is the only guaranteed-200 route
-    url: "http://image-flux3:8080/"
+    url: "http://image-flux3:8080/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
@@ -51,7 +50,7 @@ endpoints:
 
   - name: ZONOS3-Mini
     group: apis
-    url: "http://tts-zonos3:8000/v2/health"
+    url: "http://tts-api:8000/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]

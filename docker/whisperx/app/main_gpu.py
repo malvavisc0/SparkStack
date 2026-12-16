@@ -307,3 +307,70 @@ async def root():
             "Full GPU acceleration (Blackwell SM_121 → SM_90 spoof)"
         ]
     }
+
+
+def _openai_stt_language(value: str | None) -> str | None:
+    if not value:
+        return None
+    raw = value.strip().lower()
+    if raw in ("", "auto"):
+        return None
+    names = {
+        "english": "en",
+        "german": "de",
+        "deutsch": "de",
+        "spanish": "es",
+        "espanol": "es",
+        "español": "es",
+        "french": "fr",
+        "italian": "it",
+        "portuguese": "pt",
+        "dutch": "nl",
+    }
+    for word, code in names.items():
+        if raw.startswith(word):
+            return code
+    if len(raw) >= 2 and raw[:2].isalpha():
+        return raw[:2]
+    return None
+
+
+@app.post("/v1/audio/transcriptions")
+async def openai_transcriptions(
+    file: UploadFile = File(...),  # noqa: B008
+    model: str | None = Form(None),
+    language: str | None = Form("auto"),
+    response_format: str | None = Form("json"),
+    prompt: str | None = Form(None),
+    temperature: float | None = Form(None),
+):
+    """OpenAI-compatible transcription endpoint for LibreChat and other apps."""
+    del model, response_format, prompt, temperature
+    suffix = os.path.splitext(file.filename or "")[1]
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(await file.read())
+        tmp_path = tmp.name
+    try:
+        async with transcribe_lock:
+            result = await asyncio.to_thread(
+                whisperx_model.transcribe,
+                tmp_path,
+                batch_size=16,
+                language=_openai_stt_language(language),
+            )
+            text = " ".join(
+                str(segment.get("text", "")).strip()
+                for segment in result.get("segments", [])
+            ).strip()
+            return {"text": text}
+    except Exception as error:
+        logger.error("❌ OpenAI STT error: %s", error, exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="transcription failed — see service logs"
+        ) from error
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        gc.collect()
+        if device == "cuda":
+            torch.cuda.empty_cache()

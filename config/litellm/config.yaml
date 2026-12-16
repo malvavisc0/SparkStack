@@ -1,0 +1,56 @@
+model_list:
+  - model_name: sparkstack-chat
+    litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: http://host.docker.internal:9193/v1
+      api_key: os.environ/LITELLM_MASTER_KEY
+  - model_name: qwen4-35b-a3b
+    litellm_params:
+      model: openai/qwen4-35b-a3b
+      api_base: http://host.docker.internal:9193/v1
+      api_key: os.environ/LITELLM_MASTER_KEY
+  - model_name: embeddinggemma-2
+    litellm_params:
+      model: openai/embeddinggemma-2
+      api_base: http://embeddings:8080/v1
+      api_key: not-needed
+  - model_name: sparkstack-image
+    litellm_params:
+      model: openai/flux-3-image-klein
+      api_base: http://image-flux3:8080/v1
+      api_key: not-needed
+  - model_name: qwen3-reranker
+    litellm_params:
+      model: hosted_vllm/qwen3-reranker
+      api_base: http://reranker:8080/v1
+      api_key: not-needed
+  - model_name: zonos3
+    litellm_params:
+      model: openai/tts-1
+      api_base: http://tts-api:8000/v1
+      api_key: not-needed
+  - model_name: whisper-large-v3
+    litellm_params:
+      model: openai/whisper-1
+      api_base: http://whisper-x:8003/v1
+      api_key: not-needed
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  pass_through_endpoints:
+    - path: "/v1/systemone"
+      target: "http://d1-decide:8080/v1/systemone"
+      methods: ["POST"]
+    - path: "/v2/speakers"
+      target: "http://tts-api:8000/v2/speakers"
+      methods: ["GET"]
+    - path: "/stt/transcribe"
+      target: "http://whisper-x:8003/transcribe"
+      methods: ["POST"]
+    - path: "/sdcpp/v1/img_gen"
+      target: "http://image-flux3:8080/sdcpp/v1/img_gen"
+      methods: ["POST"]
+    - path: "/sdcpp/v1/job"
+      target: "http://image-flux3:8080/sdcpp/v1/job"
+      methods: ["GET"]

@@ -9,7 +9,7 @@
 #   ./sparkstack.sh update           # pull fresh base images, rebuild, recreate running profiles
 #   ./sparkstack.sh prepare          # create the folder layout (all inside this repo)
 #   ./sparkstack.sh download [group] # fetch models via uvx (all|llm|image|utility|audio); llm = Strata chat via scripts/strata-install.sh
-#   ./sparkstack.sh source           # OPTIONAL: clone llama.cpp + sd.cpp into ./vendor for pinning
+#   ./sparkstack.sh source           # OPTIONAL: clone llama.cpp into ./vendor for pinning
 #   ./sparkstack.sh build            # docker compose build
 #   ./sparkstack.sh server          # print the LAN IP + every endpoint, ready to paste
 #   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status; vision/audio are cold)
@@ -18,6 +18,9 @@
 #   ./sparkstack.sh status           # docker compose ps
 #   ./sparkstack.sh logs <service>   # follow logs for a service
 #   ./sparkstack.sh test             # functional checks + first-request warmup per service
+#   ./sparkstack.sh eval             # golden SMB quality/health checks (data/evals/latest.json)
+#   ./sparkstack.sh alerts           # show where the Gatus alerting example lives
+#   ./sparkstack.sh backup [dir]     # back up config, apps, databases and user data
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,22 +32,73 @@ MODELS_DIR="$ROOT/models"
 VENDOR_DIR="$ROOT/vendor"
 
 LLAMA_URL="https://github.com/ggml-org/llama.cpp"
-SD_URL="https://github.com/leejet/stable-diffusion.cpp"
 
 # Every profile that has buildable services (so `build` covers them all).
 BUILD_PROFILES=(vision utility tools audio)
-# Chat (Strata/Flash-Next), utility and status are the ship set. vision and
+# Chat (Strata/Qwen4), utility, status and apps are the ship set. vision and
 # audio are cold profiles — start them on demand (`./sparkstack.sh up vision
-# audio`): Flash-Next's 77 GiB expert cache leaves no room for them resident.
-DEFAULT_UP_PROFILES=(llm utility status)
+# audio`).
+DEFAULT_UP_PROFILES=(llm utility status apps)
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarn:\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+ensure_app_secrets() {
+  [ -f "$ENV_FILE" ] || return 0
+  python3 - "$ENV_FILE" <<'PY'
+import pathlib, secrets, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+if not text.strip():
+    sys.exit(0)
+defaults = {
+    "LITELLM_DB_PASSWORD": "change-me",
+    "RAG_DB_PASSWORD": "change-me",
+    "LITELLM_MASTER_KEY": "sk-sparkstack-change-me",
+    "LIBRECHAT_JWT_SECRET": "change-me-to-random-32-bytes-or-more",
+    "LIBRECHAT_JWT_REFRESH_SECRET": "change-me-to-random-32-bytes-or-more",
+    "LIBRECHAT_CREDS_KEY": "change-me-to-64-hex-characters",
+    "LIBRECHAT_CREDS_IV": "change-me-to-32-hex-characters",
+}
+generated = {
+    "LITELLM_DB_PASSWORD": lambda: secrets.token_hex(16),
+    "RAG_DB_PASSWORD": lambda: secrets.token_hex(16),
+    "LITELLM_MASTER_KEY": lambda: "sk-" + secrets.token_hex(24),
+    "LIBRECHAT_JWT_SECRET": lambda: secrets.token_hex(32),
+    "LIBRECHAT_JWT_REFRESH_SECRET": lambda: secrets.token_hex(32),
+    "LIBRECHAT_CREDS_KEY": lambda: secrets.token_hex(32),
+    "LIBRECHAT_CREDS_IV": lambda: secrets.token_hex(16),
+}
+lines = text.splitlines()
+found = {}
+for index, line in enumerate(lines):
+    if "=" in line and not line.lstrip().startswith("#"):
+        key, value = line.split("=", 1)
+        if key in defaults:
+            found[key] = (index, value.strip())
+changed = False
+for key, placeholder in defaults.items():
+    if key in found:
+        index, value = found[key]
+        if value not in ("", placeholder):
+            continue
+        lines[index] = f"{key}={generated[key]()}"
+    else:
+        if lines and lines[-1] != "":
+            lines.append("")
+        lines.append(f"{key}={generated[key]()}")
+    changed = True
+if changed:
+    path.write_text("\n".join(lines) + "\n")
+PY
+}
+
 load_env() {
   if [ -f "$ENV_FILE" ]; then
+    set -a; . "$ENV_FILE"; set +a
+    ensure_app_secrets
     set -a; . "$ENV_FILE"; set +a
   fi
 }
@@ -59,8 +113,8 @@ ensure_env() {
   case "${HF_TOKEN:-}" in
     ""|hf_xxxx*) warn "HF_TOKEN is not set — the gated FLUX.3 download will fail";;
   esac
-  case "${LLM_API_KEY:-}" in
-    ""|key-xxxx*) warn "LLM_API_KEY is unset or is the .env.example placeholder — set a real key (chat clients and compose need it)";;
+  case "${LITELLM_MASTER_KEY:-}" in
+    ""|sk-sparkstack-change-me) warn "LITELLM_MASTER_KEY is unset or placeholder — it is generated automatically when loading .env";;
   esac
 }
 
@@ -108,7 +162,6 @@ fetch_source() {
   load_env
   mkdir -p "$VENDOR_DIR"
   clone_or_update "$LLAMA_URL" "$VENDOR_DIR/llama.cpp" "${LLAMA_REF:-master}"
-  clone_or_update "$SD_URL"    "$VENDOR_DIR/stable-diffusion.cpp" "${SD_REF:-master}"
   log "sources in $VENDOR_DIR (optional — the Docker build clones upstream itself)"
 }
 
@@ -119,11 +172,18 @@ fetch_source() {
 prepare_layout() {
   log "creating folder layout"
   mkdir -p "$ROOT/models/strata" "$ROOT/models/d1-2B" \
-            "$ROOT/models/embeddinggemma-2" "$ROOT/models/flux3" \
-            "$ROOT/models/flux3/loras" "$ROOT/models/flux3/upscalers" \
+            "$ROOT/models/embeddinggemma-2" \
+            "$ROOT/models/flux3-klein-comfy/diffusion_models" \
+            "$ROOT/models/flux3-klein-comfy/text_encoders" \
+            "$ROOT/models/flux3-klein-comfy/vae" \
+            "$ROOT/models/flux3-klein-comfy/upscale_models" \
             "$ROOT/models/reranker" "$ROOT/models/tts" \
             "$ROOT/data" "$ROOT/data/node-exporter/textfile" "$ROOT/data/prometheus" \
-            "$ROOT/config/tts" "$ROOT/config/sd"
+            "$ROOT/data/litellm-db" "$ROOT/data/librechat-db" \
+            "$ROOT/data/librechat/uploads" "$ROOT/data/librechat/images" \
+            "$ROOT/data/librechat/logs" "$ROOT/data/librechat/data" \
+            "$ROOT/data/backups" "$ROOT/data/evals" "$ROOT/data/rag-db" \
+            "$ROOT/config/tts" "$ROOT/config/litellm" "$ROOT/config/librechat"
   log "layout ready — models/ data/ are git-ignored"
 }
 
@@ -142,9 +202,9 @@ download_models() { # group: all|llm|image|utility|audio
 
   case "$group" in
     all|llm)
-      # Chat + vision: Qwen3.8-Flash-Next on Strata (host service, :9193).
+      # Chat + vision: Qwen4-35B-A3B (UD-Q4_K_XL) on Strata (host service, :9193).
       # Installs the terminal, the GB10 engine and the model weights.
-      log "chat model (Strata / Flash-Next) via scripts/strata-install.sh"
+      log "chat model (Strata / Qwen4-35B-A3B) via scripts/strata-install.sh"
       "$ROOT/scripts/strata-install.sh" ;;
   esac
   case "$group" in
@@ -156,11 +216,18 @@ download_models() { # group: all|llm|image|utility|audio
   esac
   case "$group" in
     all|image)
-      dl unsloth/flux-3-image-klein-GGUF   "$MODELS_DIR/flux3" --include 'flux-3-image-klein-Q8_0.gguf'
-      # text encoder — exact file, so the mmproj (vision projector) is NOT pulled in
-      dl Qwen/Qwen3-VL-4B-Instruct-GGUF    "$MODELS_DIR/flux3" --include 'Qwen3VL-4B-Instruct-Q8_0.gguf'
-      # VAE — from the same FLUX.3 repo you license anyway; NOT unsloth (GGUF only, no AE)
-      dl black-forest-labs/flux-3-image-klein "$MODELS_DIR/flux3" --include 'ae.safetensors' ;;
+      local flux_dir="$MODELS_DIR/flux3-klein-comfy"
+      dl black-forest-labs/flux-3-image-klein-comfy "$flux_dir" \
+         --revision "${FLUX3_REF:-09192d1abae1e57e1a2fcbc5b701cd1d9e2abd51}" \
+         diffusion_models/flux3-image-klein-nvfp4.safetensors \
+         diffusion_models/flux3-image-klein-bf16.safetensors \
+         text_encoders/qwen3vl_4b_bf16.safetensors \
+         vae/flux2-vae.safetensors
+      dl ai-forever/Real-ESRGAN "$flux_dir/upscale_models" --include 'RealESRGAN_x4.pth'
+      dl Afizi/4x-UltraSharp.pth "$flux_dir/upscale_models" 4x-UltraSharp.pth
+      dl Comfy-Org/SeedVR2 "$flux_dir" \
+         diffusion_models/seedvr2_3b_nvfp4.safetensors \
+         vae/seedvr2_ema_vae_fp16.safetensors ;;
   esac
   case "$group" in
     all|audio)
@@ -183,9 +250,9 @@ verify_models() { # group
   case "$group" in
     all|llm)
       files+=(
-        strata/models/Maximilian228--Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata/pack/experts.bin
-        strata/models/Maximilian228--Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata/pack/dense.bin
-        strata/models/mmproj-Qwen3.8-Flash-Next-BF16.gguf
+        strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+        strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+        strata/models/qwen4-35b-a3b/mmproj-BF16.gguf
       ) ;;
   esac
   case "$group" in
@@ -201,9 +268,14 @@ verify_models() { # group
   case "$group" in
     all|image)
       files+=(
-        flux3/flux-3-image-klein-Q8_0.gguf
-        flux3/Qwen3VL-4B-Instruct-Q8_0.gguf
-        flux3/ae.safetensors
+        flux3-klein-comfy/diffusion_models/flux3-image-klein-nvfp4.safetensors
+        flux3-klein-comfy/diffusion_models/flux3-image-klein-bf16.safetensors
+        flux3-klein-comfy/text_encoders/qwen3vl_4b_bf16.safetensors
+        flux3-klein-comfy/vae/flux2-vae.safetensors
+        flux3-klein-comfy/upscale_models/RealESRGAN_x4.pth
+        flux3-klein-comfy/upscale_models/4x-UltraSharp.pth
+        flux3-klein-comfy/diffusion_models/seedvr2_3b_nvfp4.safetensors
+        flux3-klein-comfy/vae/seedvr2_ema_vae_fp16.safetensors
       ) ;;
   esac
   case "$group" in
@@ -251,6 +323,8 @@ Point your services and agents at these endpoints:
   reranking ......... http://$ip:9198/v1/rerank
   speech-to-text ... http://$ip:9191/transcribe
   text-to-speech ... http://$ip:9192/v1/audio/speech
+  gateway .......... http://$ip:4000/v1  (LiteLLM, API-key auth)
+  web chat ......... http://$ip:3080  (LibreChat)
   status page ...... http://$ip:9190
   metrics .......... http://$ip:9199
   dashboards ....... http://$ip:9200
@@ -259,7 +333,7 @@ EOF
 }
 
 # ───────────────────────────── strata (host chat) ─────────────────────────────
-# Chat + vision (Qwen3.8-Flash-Next) runs on the HOST via Strata (installed by
+# Chat + vision (Qwen4-35B-A3B) runs on the HOST via Strata (installed by
 # scripts/strata-install.sh, pinned by STRATA_REF): the engine talks to the
 # driver directly, so compose cannot own it. Profile `llm` means this service.
 STRATA_BIN="${STRATA_BIN:-$HOME/.local/bin/strata}"
@@ -279,7 +353,7 @@ strata_write_token() {
   [ -d data/prometheus/strata_token ] && rm -rf data/prometheus/strata_token
   mkdir -p data/prometheus
   chmod 700 data/prometheus
-  printf '%s' "${LLM_API_KEY:-}" > data/prometheus/strata_token
+  printf '%s' "${LITELLM_MASTER_KEY:-}" > data/prometheus/strata_token
   chmod 644 data/prometheus/strata_token
 }
 
@@ -290,7 +364,7 @@ strata_run_config() {
 import json, sys
 for model in json.load(sys.stdin).get("models", []):
     path = model.get("source_config", "")
-    if path.rsplit("/", 1)[-1] == "strata-nvfp4-nvfp4.json":
+    if path.rsplit("/", 1)[-1] == "strata-qwen4-35b-a3b-ud-q4_k_xl.json":
         print(path)
         break
 ' 2>/dev/null
@@ -302,11 +376,11 @@ strata_ensure_profile() {
   if ! "$STRATA_BIN" profile list 2>/dev/null | grep -q '^sparkstack'; then
     local cfg
     cfg="$(strata_run_config || true)"
-    [ -n "$cfg" ] || cfg="$HOME/.local/share/strata/install/strata-nvfp4-nvfp4.json"
+    [ -n "$cfg" ] || cfg="$HOME/.local/share/strata/install/strata-qwen4-35b-a3b-ud-q4_k_xl.json"
     [ -f "$cfg" ] || die "strata run config missing — run: ./scripts/strata-install.sh"
     log "strata: creating serving profile 'sparkstack'"
     "$STRATA_BIN" profile create sparkstack --from-config "$cfg"
-    "$STRATA_BIN" profile set sparkstack port=9193 host=0.0.0.0 --quiet || true
+    "$STRATA_BIN" profile set sparkstack port=9193 host=0.0.0.0 parallel="${STRATA_PARALLEL:-2}" --quiet || true
   fi
 }
 
@@ -316,9 +390,9 @@ strata_up() {
   strata_write_token
   if strata_running; then log "strata: already serving on :9193"; return 0; fi
   strata_ensure_profile
-  [ -n "${LLM_API_KEY:-}" ] || die "LLM_API_KEY is not set — set it in .env before starting chat"
+  [ -n "${LITELLM_MASTER_KEY:-}" ] || die "LITELLM_MASTER_KEY is not set — set it in .env before starting chat"
   log "strata: starting profile '$STRATA_PROFILE' on :9193 (first load ~2 min)"
-  STRATA_API_KEY="$LLM_API_KEY" "$STRATA_BIN" runtime start --profile "$STRATA_PROFILE" --wait 300
+  STRATA_API_KEY="$LITELLM_MASTER_KEY" "$STRATA_BIN" runtime start --profile "$STRATA_PROFILE" --wait 300
 }
 
 strata_down() {
@@ -361,6 +435,7 @@ up() {
   ensure_docker
   local profiles=("$@")
   [ ${#profiles[@]} -eq 0 ] && profiles=("${DEFAULT_UP_PROFILES[@]}")
+  prepare_layout
   local want_llm=0 p
   local compose_profiles=()
   for p in "${profiles[@]}"; do
@@ -377,7 +452,7 @@ up() {
   # Strata install or key cannot leave the stack half-started.
   if [ "$want_llm" = 1 ]; then
     [ -x "$STRATA_BIN" ] || die "strata is not installed — run: ./scripts/strata-install.sh"
-    [ -n "${LLM_API_KEY:-}" ] || die "LLM_API_KEY is not set — set it in .env before starting chat"
+    [ -n "${LITELLM_MASTER_KEY:-}" ] || die "LITELLM_MASTER_KEY is not set — set it in .env before starting chat"
     strata_ensure_profile
   fi
   # `llm` is the host Strata process, not a compose service. Passing it alone to
@@ -401,7 +476,7 @@ up() {
 
 # Every profile, so `down` actually stops everything (bare `docker compose
 # down` ignores services in non-default profiles).
-DOWN_PROFILES=(audio utility status llm vision tools)
+DOWN_PROFILES=(audio utility status llm vision tools apps)
 
 down() {
   ensure_docker
@@ -422,15 +497,15 @@ TEST_FAILURES=0
 
 post_json() { # port path json -> prints response body
   local auth=()
-  [ -n "${LLM_API_KEY:-}" ] && auth=(-H "Authorization: Bearer ${LLM_API_KEY}")
+  [ -n "${LITELLM_MASTER_KEY:-}" ] && auth=(-H "Authorization: Bearer ${LITELLM_MASTER_KEY}")
   curl -fsS -m 300 -H 'Content-Type: application/json' "${auth[@]}" -d "$3" "http://localhost:$1$2"
 }
 
 test_service() { # name  — runs one check; records failure
   local name="$1"
   case "$name" in
-    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-zonos3|status|prometheus|grafana|gpu-exporter) ;;
-    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-zonos3|status|prometheus|grafana|gpu-exporter)" ;;
+    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|rag-rerank) ;;
+    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|rag-rerank)" ;;
   esac
   if [ "$name" = "llm-strata" ]; then
     if ! strata_running; then
@@ -524,14 +599,14 @@ check_gpu-exporter() {
 check_llm-strata() {
   local reply
   curl -fsS -m 10 "http://localhost:9193/health" >/dev/null \
-  && reply="$(post_json 9193 /v1/chat/completions '{"model":"qwen3.8-flash-next-nvfp4","messages":[{"role":"user","content":"Reply with exactly: OK"}],"max_tokens":128,"temperature":0}')" \
+  && reply="$(post_json 9193 /v1/chat/completions '{"model":"qwen4-35b-a3b","messages":[{"role":"user","content":"Reply with exactly: OK"}],"max_tokens":128,"temperature":0}')" \
   && echo "    llm-strata: chat replied: $(echo "$reply" | python3 -c 'import json,sys; print(((json.load(sys.stdin)["choices"][0]["message"].get("content")) or "").strip()[:40])')"
 }
 
-# image-flux3: a real 512x512 generation (warm ~7s; also warms the diffusion
-# pipeline — text encoder, easycache, VAE decode). 16 steps via the documented
-# <sd_cpp_extra_args> prompt tag: the OpenAI route ignores top-level sampler
-# fields.
+# image-flux3: a real 512x512 generation (warm ~5s incl. ComfyUI overhead; also
+# warms the diffusion pipeline — text encoder, NVFP4 UNET, VAE decode). 16 steps
+# via the documented <sd_cpp_extra_args> prompt tag: the OpenAI route ignores
+# top-level sampler fields.
 check_image-flux3() {
   local port png_bytes
   port="$(svc_port image-flux3)" \
@@ -549,16 +624,13 @@ check_whisper-x() {
  && echo "    whisper-x: /health ok (cuda, whisper-large-v3)"
 }
 
-# tts-zonos3: health + a short real synthesis through the OpenAI-compatible
-# route (44.1 kHz mono WAV, CPU-only)
-check_tts-zonos3() {
-  local port voice_id bytes
-  port="$(svc_port tts-zonos3 8000)" \
- && curl -fsS -m 30 "http://localhost:$port/v2/health" >/dev/null \
- && voice_id="$(curl -fsS -m 30 "http://localhost:$port/v2/speakers" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(s["id"] for s in d["speakers"] if s.get("original_name") == "Imogen_en-British_F_1.wav"))')" \
- && [ -n "$voice_id" ] \
- && bytes="$(curl -fsS -m 300 -H 'Content-Type: application/json' -d "{\"model\":\"zonos3\",\"input\":\"SparkStack warmup.\",\"voice\":\"$voice_id\",\"language\":\"en_gb\",\"response_format\":\"wav\"}" "http://localhost:$port/v1/audio/speech" | python3 -c 'import struct,sys; d=sys.stdin.buffer.read(); assert d[:4] == b"RIFF" and d[8:12] == b"WAVE", "not WAV"; i = d.find(b"fmt "); fmt, ch, rate, br, al, bits = struct.unpack_from("<HHIIHH", d, i + 8); assert (ch, rate, bits) == (1, 44100, 16), (ch, rate, bits); assert len(d) > 44100, len(d); print(len(d))')" \
- && echo "    tts-zonos3: /v2/health ok, synthesized ${bytes} bytes of 44.1 kHz mono 16-bit WAV"
+# tts-api: health + a short synthesis through the OpenAI-compatible adapter
+# (MP3 default, WAV/PCM available; 44.1 kHz CPU-only backend)
+check_tts-api() {
+  local port bytes
+  port="$(svc_port tts-api 8000)" && curl -fsS -m 30 "http://localhost:$port/health" >/dev/null \
+ && bytes="$(curl -fsS -m 300 -H 'Content-Type: application/json' -d '{"model":"zonos3","input":"SparkStack warmup.","voice":"imogen","language":"en_gb","response_format":"wav"}' "http://localhost:$port/v1/audio/speech" | python3 -c 'import struct,sys; d=sys.stdin.buffer.read(); assert d[:4] == b"RIFF" and d[8:12] == b"WAVE", "not WAV"; i = d.find(b"fmt "); fmt, ch, rate, br, al, bits = struct.unpack_from("<HHIIHH", d, i + 8); assert (ch, rate, bits) == (1, 44100, 16), (ch, rate, bits); assert len(d) > 44100, len(d); print(len(d))')" \
+ && echo "    tts-api: health ok, synthesized ${bytes} bytes of 44.1 kHz mono 16-bit WAV"
 }
 
 # status: gatus dashboard
@@ -568,12 +640,44 @@ check_status() {
  && echo "    status: dashboard responding on :$port"
 }
 
+# litellm: gateway health, auth enforcement and model listing
+check_litellm() {
+  local port code models
+  port="$(svc_port litellm 4000)" && curl -fsS -m 10 \
+    "http://localhost:$port/health/liveliness" >/dev/null || return 1
+  code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://localhost:$port/v1/models")"
+  [ "$code" = "401" ] || return 1
+  models="$(curl -fsS -m 10 -H "Authorization: Bearer ${LITELLM_MASTER_KEY:-}" \
+    "http://localhost:$port/v1/models")" || return 1
+  echo "$models" | python3 -c 'import json,sys; ids={m["id"] for m in json.load(sys.stdin)["data"]}; required={"sparkstack-chat","embeddinggemma-2","sparkstack-image","qwen3-reranker","zonos3","whisper-large-v3"}; assert required <= ids, required - ids' \
+ && echo "    litellm: gateway healthy, API key auth enforced, models listed"
+}
+
+# librechat: web UI config and registration
+check_librechat() {
+  local port
+  port="$(svc_port librechat 3080)" && curl -fsS -m 10 \
+    "http://localhost:$port/api/config" \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("appTitle") == "LibreChat" and d.get("registrationEnabled") is True' \
+ && echo "    librechat: web UI responding on :$port, registration enabled"
+}
+
+# rag-rerank: proxy health + upstream RAG API, both internal to the apps network
+check_rag-rerank() {
+  docker compose -p sparkstack exec -T rag-rerank python3 -c '
+import urllib.request
+for url in ("http://localhost:8000/health", "http://rag_api:8000/health"):
+    with urllib.request.urlopen(url, timeout=10) as response:
+        assert response.status == 200, (url, response.status)
+' && echo "    rag-rerank: proxy and RAG API healthy"
+}
+
 cmd_test() {
   ensure_docker
   ensure_env
   TEST_SKIPPED=0
   local svc
-  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x tts-zonos3 status prometheus grafana gpu-exporter; do
+  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x tts-api status prometheus grafana gpu-exporter litellm librechat rag-rerank; do
     test_service "$svc" || true
   done
   if [ "$TEST_FAILURES" -gt 0 ]; then
@@ -583,6 +687,25 @@ cmd_test() {
 }
 
 # ───────────────────────────── commands ─────────────────────────────
+cmd_eval() {
+  ensure_docker
+  ensure_env
+  mkdir -p "$ROOT/data/evals"
+  python3 "$ROOT/scripts/golden_eval.py" "$@"
+}
+
+cmd_alerts() {
+  log "Gatus alerting example: $ROOT/config/gatus/alerting.example.yaml"
+  log "1. Copy the alerting: block into config/gatus/config.yaml"
+  log "2. Add 'alerts: [{type: custom}]' (or email) to the endpoints you want to alert on"
+  log "3. Set SPARKSTACK_ALERT_WEBHOOK_URL (or SPARKSTACK_ALERT_EMAIL_*) in .env"
+  log "4. Restart status: ./sparkstack.sh up status"
+}
+
+cmd_backup() {
+  bash "$ROOT/scripts/backup.sh" "${1:-$ROOT/data/backups}"
+}
+
 cmd_install() {
   ensure_env
   ensure_uv
@@ -646,7 +769,7 @@ cmd_persist() {
   fi
 
   [ -x "$STRATA_BIN" ] || die "strata is not installed — run: ./scripts/strata-install.sh"
-  [ -n "${LLM_API_KEY:-}" ] || die "LLM_API_KEY is not set — set it in .env before enabling boot"
+  [ -n "${LITELLM_MASTER_KEY:-}" ] || die "LITELLM_MASTER_KEY is not set — set it in .env before enabling boot"
 
   log "installing $unit (runs 'up' as $user on boot)"
   sparkstack_unit "$user" "$group" "$home" | sudo tee "$unit" >/dev/null
@@ -663,7 +786,7 @@ cmd_update() {
   # health endpoint rather than the compose profile helper.
   local running=()
   local restart_llm=0
-  for p in "${BUILD_PROFILES[@]}" status; do
+  for p in "${BUILD_PROFILES[@]}" status apps; do
     if profile_running "$p"; then running+=("$p"); fi
   done
   if strata_running; then restart_llm=1; fi
@@ -699,6 +822,9 @@ main() {
     server)   print_endpoints ;;
     logs)     logs "$@" ;;
     test)     cmd_test ;;
+    eval)     cmd_eval "$@" ;;
+    alerts)   cmd_alerts ;;
+    backup)   cmd_backup "$@" ;;
     ""|-h|--help|help) usage ;;
     *) die "unknown command '$cmd' (try: ./sparkstack.sh help)" ;;
   esac

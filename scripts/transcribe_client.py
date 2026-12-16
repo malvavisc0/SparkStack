@@ -82,7 +82,17 @@ def main() -> None:
     )
     parser.add_argument("--json", action="store_true", help="print the raw response")
     parser.add_argument("--out", type=Path, help="save the raw response as JSON")
-    parser.add_argument("--api", default=DEFAULT_API, help="service base URL")
+    parser.add_argument(
+        "--api",
+        default=DEFAULT_API,
+        help="service base URL (gateway: http://spark:4000/stt)",
+    )
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("SPARKSTACK_API_KEY")
+        or os.environ.get("LITELLM_MASTER_KEY"),
+        help="bearer token for the LiteLLM gateway",
+    )
     parser.add_argument("--timeout", type=float, default=600)
     args = parser.parse_args()
 
@@ -101,6 +111,7 @@ def main() -> None:
         fields,
         args.audio,
         args.timeout,
+        api_key=args.api_key,
     )
     elapsed = time.monotonic() - started
 

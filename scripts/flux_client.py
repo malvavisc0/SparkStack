@@ -22,12 +22,18 @@ def wait_for_job(
     api: str,
     job: dict[str, Any],
     timeout: float,
+    api_key: str | None = None,
 ) -> dict[str, Any]:
     """Poll a native image job until it finishes."""
     url = urllib.parse.urljoin(api.rstrip("/") + "/", str(job["poll_url"]))
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        state: dict[str, Any] = request_json(url, method="GET", timeout=30)
+        state: dict[str, Any] = request_json(
+            url,
+            method="GET",
+            timeout=30,
+            api_key=api_key,
+        )
         status = state.get("status")
         if status == "completed":
             return state
@@ -164,7 +170,7 @@ def build_payload(
         "width": width,
         "height": height,
     }
-    # sd-server only reads "seed" at the top level; inside sample_params it is
+    # The native image API reads "seed" at the top level; inside sample_params it is
     # silently ignored, which makes runs non-repeatable even with --seed.
     if args.seed is not None:
         payload["seed"] = args.seed
@@ -178,26 +184,44 @@ def build_payload(
     settings = sample_settings(args)
     if settings:
         payload["sample_params"] = settings
+    if args.quality:
+        payload["quality"] = args.quality
+    if args.n is not None:
+        payload["n"] = args.n
     return payload
 
 
 def run_job(args: argparse.Namespace, payload: dict[str, Any]) -> None:
-    """Submit a native job, wait for it and save the image."""
+    """Submit a native job, wait for it and save the image(s)."""
     started = time.monotonic()
     url = f"{args.api.rstrip('/')}/sdcpp/v1/img_gen"
-    job: dict[str, Any] = request_json(url, payload=payload, timeout=60)
-    state = wait_for_job(args.api, job, args.timeout)
+    job: dict[str, Any] = request_json(
+        url,
+        payload=payload,
+        timeout=60,
+        api_key=args.api_key,
+    )
+    state = wait_for_job(args.api, job, args.timeout, api_key=args.api_key)
     elapsed = time.monotonic() - started
     images = (state.get("result") or {}).get("images") or []
     if not images:
         fail(f"no image in response: {json.dumps(state)[:500]}")
-    data = base64.b64decode(images[0]["b64_json"])
     out = args.out or default_out(args.command)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(data)
-    size = png_size(data)
-    details = f"{size[0]}x{size[1]}, " if size else ""
-    print(f"saved {out} ({details}{elapsed:.1f}s)")
+    if len(images) == 1:
+        outputs = [out]
+    else:
+        outputs = [
+            out.with_name(f"{out.stem}-{index}{out.suffix or '.png'}")
+            for index in range(1, len(images) + 1)
+        ]
+    for index, item in enumerate(images):
+        data = base64.b64decode(item["b64_json"])
+        target = outputs[index]
+        target.write_bytes(data)
+        size = png_size(data)
+        details = f"{size[0]}x{size[1]}, " if size else ""
+        print(f"saved {target} ({details}{elapsed:.1f}s)")
 
 
 def cmd_generate(args: argparse.Namespace) -> None:
@@ -245,14 +269,20 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("prompt", help="what the image should show")
     parser.add_argument("--api", default=DEFAULT_API, help="image service base URL")
     parser.add_argument(
+        "--api-key",
+        default=os.environ.get("SPARKSTACK_API_KEY")
+        or os.environ.get("LITELLM_MASTER_KEY"),
+        help="bearer token for the LiteLLM gateway",
+    )
+    parser.add_argument(
         "--chat-api",
         default=DEFAULT_CHAT_API,
         help="prompt upsampler base URL",
     )
     parser.add_argument(
         "--chat-api-key",
-        default=os.environ.get("LLM_API_KEY"),
-        help="bearer token for the prompt upsampler (default: LLM_API_KEY)",
+        default=os.environ.get("LITELLM_MASTER_KEY"),
+        help="bearer token for the prompt upsampler (default: LITELLM_MASTER_KEY)",
     )
     parser.add_argument(
         "--no-expand",
@@ -261,7 +291,7 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--upsample-model",
-        default="qwen3.8-flash-next-nvfp4",
+        default="qwen4-35b-a3b",
         help="model used to expand the prompt",
     )
     parser.add_argument(
@@ -273,15 +303,15 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--steps",
         type=int,
-        help="sampling steps (server default: 24)",
+        help="sampling steps (server default: 16)",
     )
     parser.add_argument(
         "--sampler",
-        help="sample method, for example dpm++2m",
+        help="sample method, for example euler",
     )
     parser.add_argument(
         "--scheduler",
-        help="sigma scheduler, for example karras",
+        help="sigma scheduler, for example simple",
     )
     parser.add_argument(
         "--seed",
@@ -289,12 +319,26 @@ def add_common(parser: argparse.ArgumentParser) -> None:
         help="fixed seed (reproduces composition; pixel noise may still vary)",
     )
     parser.add_argument(
+        "--quality",
+        choices=("nvfp4", "bf16"),
+        help="model quality: nvfp4 (fast default) or bf16 (higher detail, slower)",
+    )
+    parser.add_argument(
+        "--n",
+        type=int,
+        help="number of images in one batch (1-4, default 1)",
+    )
+    parser.add_argument(
         "--timeout",
         type=float,
         default=600,
         help="job timeout in seconds",
     )
-    parser.add_argument("--out", type=Path, help="output PNG path")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="output PNG path (batches add -1, -2, … before the suffix)",
+    )
 
 
 def main() -> None:
@@ -319,7 +363,7 @@ def main() -> None:
     edit.add_argument(
         "--strength",
         type=float,
-        help="repaint amount, 0 to 1 (server default: 0.9)",
+        help="compatibility flag; no effect in the ComfyUI workflow",
     )
     edit.add_argument("--width", type=int)
     edit.add_argument("--height", type=int)
@@ -333,17 +377,22 @@ def main() -> None:
     hires.add_argument("--width", type=int, default=1024)
     hires.add_argument("--height", type=int, default=1024)
     hires.add_argument("--scale", type=float, default=1.5)
-    hires.add_argument("--denoise", type=float, default=0.3)
+    hires.add_argument(
+        "--denoise",
+        type=float,
+        default=0.3,
+        help="accepted for API compatibility; hires is a post-upscale pass",
+    )
     hires.add_argument(
         "--hires-steps",
         type=int,
         default=0,
-        help="second-pass steps (0 reuses --steps; server default)",
+        help="accepted for API compatibility; no second diffusion pass",
     )
     hires.add_argument(
         "--upscaler",
         default="RealESRGAN_x4",
-        help="hires upscaler name (server default: RealESRGAN_x4)",
+        help="hires upscaler: RealESRGAN_x4 (default), 4x-UltraSharp, or SeedVR2",
     )
     hires.set_defaults(func=cmd_hires)
 

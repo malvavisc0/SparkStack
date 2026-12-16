@@ -35,7 +35,7 @@ x-llama-service: &llama-service
   <<: *gpu
 
 services:
-  # Chat + vision is NOT a container: Strata serves Qwen3.8-Flash-Next on the
+  # Chat + vision is NOT a container: Strata serves Qwen4-35B-A3B on the
   # host at :9193 (profile `llm` in sparkstack.sh; install: scripts/strata-install.sh).
   d1-decide:
     profiles: ["utility"]
@@ -64,7 +64,7 @@ services:
     <<: *llama-service
     command: >
       llama-server
-      -m /models/reranker/Qwen3-Reranker-0.6B.Q8_0.gguf
+      -m /models/reranker/${RERANK_MODEL_FILE:-Qwen3-Reranker-0.6B.Q8_0.gguf}
       --reranking --pooling rank --embedding --metrics
       --host 0.0.0.0 --port 8080 -ngl 999 -c 8192 --alias qwen3-reranker
     ports: ["9198:8080"]
@@ -73,45 +73,29 @@ services:
     profiles: ["vision"]
     build:
       context: .
-      target: sd-runtime
-      args: { CUDA_ARCH: 121a-real, SD_REF: "${SD_REF:-master}" }
-    # --strength 0.9: the 0.75 default under-edits when an init image is present.
-    # Only used for edits/img2img; text-to-image ignores it.
-    # 24 steps: this build's faces and hands are clean at 24; at 8 they are often
-    # mangled and the extra texture is grain, not detail (measured at 832x1216).
-    # --cfg-scale 1.0: Klein is distilled for guidance 3.5, so CFG is off and
-    # negative prompts do not apply. Do not raise this expecting negatives to work.
-    # --hires-steps 0: reuse --steps for the hires pass instead of 8.
-    # --hires-upscaler RealESRGAN_x4: Real-ESRGAN is installed in
-    # models/flux3/upscalers. The built-in latent upscalers repaint and smear faces
-    # even at low denoise, so keep a model-backed upscaler as the default.
-    # --hires-denoising-strength 0.3: enough to blend the upscale without smearing.
-    # --rng/--sampler-rng std_default: pin the sampler RNG explicitly. Pixel-level
-    # variation remains because the GPU kernels are not bit-exact.
-    command: >
-      sd-server
-      --listen-ip 0.0.0.0 --listen-port 8080
-      --diffusion-model /models/flux3/flux-3-image-klein-Q8_0.gguf
-      --llm /models/flux3/Qwen3VL-4B-Instruct-Q8_0.gguf
-      --vae /models/flux3/ae.safetensors
-      --lora-model-dir /models/flux3/loras
-      --hires-upscalers-dir /models/flux3/upscalers
-      --steps 24 --cfg-scale 1.0 --strength 0.9
-      --hires-steps 0 --hires-upscaler RealESRGAN_x4 --hires-denoising-strength 0.3
-      --sampling-method dpm++2m --scheduler karras
-      --rng std_default --sampler-rng std_default
-      --diffusion-fa --flash-attn on --sage-attn
+      dockerfile: docker/comfyui/Dockerfile
+      args: { COMFYUI_REF: "${COMFYUI_REF:-98cc0bf84b7cb1383654c5b402e7612d875d6d22}" }
+    image: sparkstack-comfyui:latest
+    ipc: host
+    shm_size: "16gb"
+    mem_limit: 48g
+    environment:
+      FLUX3_DEFAULT_QUALITY: "${FLUX3_MODEL_VARIANT:-nvfp4}"
+      FLUX3_DEFAULT_STEPS: "16"
+      FLUX3_DEFAULT_SAMPLER: "euler"
+      FLUX3_DEFAULT_SCHEDULER: "simple"
+      COMFY_EXTRA_ARGS: "${COMFY_EXTRA_ARGS:-}"
     ports: ["9196:8080"]
-    volumes: ["./models:/models:ro"]
+    volumes:
+      - ./models/flux3-klein-comfy:/models:ro
+      - ./config/image-comfy:/config:ro
     networks: [sparkstack]
     healthcheck:
-      # sd-server serves its embedded web UI at "/" — the only guaranteed-200 route;
-      # it has no /health endpoint
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=5)"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
-      start_period: 120s
+      start_period: 180s
     restart: unless-stopped
     <<: *gpu
 
@@ -128,7 +112,7 @@ services:
       HF_TOKEN: ${HF_TOKEN:?set HF_TOKEN in .env}
       MODEL_NAME: large-v3
       DIARIZATION_DEVICE: cuda
-      DIARIZATION_MODEL: pyannote/speaker-diarization-3.1
+      DIARIZATION_MODEL: ${DIARIZATION_MODEL:-pyannote/speaker-diarization-3.1}
       HF_HOME: /root/.cache/huggingface
     volumes:
       - ./data/whisper-data:/root/.cache/huggingface
@@ -145,7 +129,6 @@ services:
     image: sparkstack-tts-zonos3:latest
     networks: [sparkstack]
     restart: unless-stopped
-    ports: ["9192:8000"]
     volumes:
       - ./models/tts/ZONOS3-Mini/gguf:/models:ro
     # CPU-only inference: ~1.85 GB RAM, no GPU memory, 44.1 kHz mono WAV.
@@ -172,6 +155,31 @@ services:
       retries: 3
       start_period: 60s
 
+  tts-api:
+    profiles: ["audio"]
+    labels: ["sparkstack=true"]
+    build:
+      context: .
+      dockerfile: docker/tts-api/Dockerfile
+    image: sparkstack-tts-api:latest
+    networks: [sparkstack]
+    depends_on:
+      tts-zonos3:
+        condition: service_healthy
+    ports: ["9192:8000"]
+    environment:
+      TTS_BACKEND: http://tts-zonos3:8000
+      TTS_VOICES_FILE: /config/voices.json
+    volumes:
+      - ./config/tts/voices.json:/config/voices.json:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
   status:
     # no shell in the gatus image → no CMD healthcheck; the dashboard's own cards
     # show every service's health, so gatus-health-via-gatus would be circular.
@@ -183,6 +191,14 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["9190:8080"]
     volumes: ["./config/gatus/config.yaml:/config/config.yaml:ro"]
+    environment:
+      SPARKSTACK_ALERT_WEBHOOK_URL: "${SPARKSTACK_ALERT_WEBHOOK_URL:-}"
+      SPARKSTACK_ALERT_EMAIL_FROM: "${SPARKSTACK_ALERT_EMAIL_FROM:-}"
+      SPARKSTACK_ALERT_EMAIL_USERNAME: "${SPARKSTACK_ALERT_EMAIL_USERNAME:-}"
+      SPARKSTACK_ALERT_EMAIL_PASSWORD: "${SPARKSTACK_ALERT_EMAIL_PASSWORD:-}"
+      SPARKSTACK_ALERT_EMAIL_HOST: "${SPARKSTACK_ALERT_EMAIL_HOST:-}"
+      SPARKSTACK_ALERT_EMAIL_PORT: "${SPARKSTACK_ALERT_EMAIL_PORT:-}"
+      SPARKSTACK_ALERT_EMAIL_TO: "${SPARKSTACK_ALERT_EMAIL_TO:-}"
     restart: unless-stopped
 
   dozzle:               # live container logs, profile: status
@@ -283,6 +299,187 @@ services:
       start_period: 30s
     restart: unless-stopped
     <<: *gpu
+
+  litellm-db:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: postgres:16-alpine
+    networks: [sparkstack]
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env}
+      POSTGRES_DB: litellm
+    volumes: ["./data/litellm-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  litellm:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: ghcr.io/berriai/litellm:main-stable
+    networks: [sparkstack]
+    depends_on:
+      litellm-db:
+        condition: service_healthy
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["4000:4000"]
+    volumes: ["./config/litellm:/app/config:ro"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@litellm-db:5432/litellm
+    command: ["--config", "/app/config/config.yaml", "--port", "4000", "--host", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  librechat-db:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: mongo:7
+    networks: [sparkstack]
+    volumes: ["./data/librechat-db:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  librechat:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: registry.librechat.ai/librechat-ai/librechat:latest
+    networks: [sparkstack]
+    depends_on:
+      librechat-db:
+        condition: service_healthy
+      litellm:
+        condition: service_started
+      rag-rerank:
+        condition: service_started
+    ports: ["3080:3080"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3080"
+      ENDPOINTS: "custom,agents"
+      MONGO_URI: mongodb://librechat-db:27017/LibreChat
+      CONFIG_PATH: /app/librechat.yaml
+      RAG_API_URL: http://rag-rerank:8000
+      RAG_PORT: "8000"
+      IMAGE_GEN_OAI_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      IMAGE_GEN_OAI_BASEURL: http://litellm:4000/v1
+      IMAGE_GEN_OAI_MODEL: sparkstack-image
+      IMAGE_GEN_OAI_DESCRIPTION: Generate images with the local FLUX.3 Image Klein service (NVFP4 default, BF16 quality option).
+      IMAGE_EDIT_OAI_DESCRIPTION: Edit or restyle uploaded images with the local FLUX.3 Image Klein service.
+      DOMAIN_CLIENT: ${LIBRECHAT_URL:-http://localhost:3080}
+      DOMAIN_SERVER: ${LIBRECHAT_URL:-http://localhost:3080}
+      JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?set LIBRECHAT_JWT_SECRET in .env}
+      JWT_REFRESH_SECRET: ${LIBRECHAT_JWT_REFRESH_SECRET:?set LIBRECHAT_JWT_REFRESH_SECRET in .env}
+      CREDS_KEY: ${LIBRECHAT_CREDS_KEY:?set LIBRECHAT_CREDS_KEY in .env}
+      CREDS_IV: ${LIBRECHAT_CREDS_IV:?set LIBRECHAT_CREDS_IV in .env}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      LIBRECHAT_TEMP_CREDENTIALS_PATH: /app/data/.env.temp
+      ALLOW_REGISTRATION: "true"
+      ALLOW_SOCIAL_LOGIN: "false"
+      SCHEDULES_SINGLE_PROCESS: "true"
+      NO_INDEX: "true"
+    volumes:
+      - ./config/librechat/librechat.yaml:/app/librechat.yaml:ro
+      - ./data/librechat/uploads:/app/uploads
+      - ./data/librechat/images:/app/client/public/images
+      - ./data/librechat/logs:/app/logs
+      - ./data/librechat/data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3080/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: 75s
+    restart: unless-stopped
+
+  vectordb:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: docker.io/pgvector/pgvector:0.8.0-pg15-trixie
+    networks: [sparkstack]
+    environment:
+      POSTGRES_DB: ragdb
+      POSTGRES_USER: raguser
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:?set RAG_DB_PASSWORD in .env}
+    volumes: ["./data/rag-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raguser -d ragdb"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  rag_api:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: registry.librechat.ai/librechat-ai/librechat-rag-api-dev-lite:latest
+    networks: [sparkstack]
+    depends_on:
+      vectordb:
+        condition: service_healthy
+      litellm:
+        condition: service_started
+    environment:
+      RAG_HOST: 0.0.0.0
+      RAG_PORT: "8000"
+      DB_HOST: vectordb
+      DB_PORT: "5432"
+      POSTGRES_DB: ragdb
+      POSTGRES_USER: raguser
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:?set RAG_DB_PASSWORD in .env}
+      RAG_OPENAI_BASEURL: http://litellm:4000/v1
+      RAG_OPENAI_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      EMBEDDINGS_PROVIDER: openai
+      EMBEDDINGS_MODEL: embeddinggemma-2
+      RAG_CHECK_EMBEDDING_CTX_LENGTH: "false"
+      JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?set LIBRECHAT_JWT_SECRET in .env}
+      COLLECTION_NAME: sparkstack
+      CHUNK_SIZE: "1500"
+      CHUNK_OVERLAP: "100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  rag-rerank:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    build:
+      context: .
+      dockerfile: docker/rag-rerank/Dockerfile
+    image: sparkstack-rag-rerank:latest
+    networks: [sparkstack]
+    depends_on:
+      rag_api:
+        condition: service_healthy
+    environment:
+      RAG_BACKEND: http://rag_api:8000
+      RERANK_URL: http://reranker:8080/v1/rerank
+      RERANK_MODEL: qwen3-reranker
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
 
   tools:
     profiles: ["tools"]

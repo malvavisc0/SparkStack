@@ -134,6 +134,12 @@ def main() -> None:
     )
     parser.add_argument("--json", action="store_true", help="print the raw response")
     parser.add_argument("--api", default=DEFAULT_API, help="service base URL")
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("SPARKSTACK_API_KEY")
+        or os.environ.get("LITELLM_MASTER_KEY"),
+        help="bearer token for the LiteLLM gateway",
+    )
     parser.add_argument("--timeout", type=float, default=300)
     args = parser.parse_args()
 
@@ -154,7 +160,12 @@ def main() -> None:
     url = args.api.rstrip("/") + "/v1/systemone"
 
     started = time.monotonic()
-    response: dict[str, Any] = request_json(url, payload=payload, timeout=args.timeout)
+    response: dict[str, Any] = request_json(
+        url,
+        payload=payload,
+        timeout=args.timeout,
+        api_key=args.api_key,
+    )
     elapsed = time.monotonic() - started
 
     if args.json:

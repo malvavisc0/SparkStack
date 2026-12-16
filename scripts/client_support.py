@@ -127,13 +127,16 @@ def request_multipart_json(
     fields: Mapping[str, str | int | None],
     file_path: Path,
     timeout: float = 600,
+    api_key: str | None = None,
 ) -> Any:
     """Upload a file with multipart fields and decode a JSON response."""
     body, boundary = multipart(fields, file_path)
+    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    headers.update(auth_headers(api_key))
     request = urllib.request.Request(
         url,
         data=body,
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers=headers,
         method="POST",
     )
     return json.loads(send_request(url, request, timeout))
