@@ -8,11 +8,15 @@ Strata's checks); MTP speculative decoding is on. The API is OpenAI-compatible
 (and Anthropic-compatible at `/v1/messages`), accepts text and images, supports
 tool calling, and returns reasoning separately from the answer.
 
-The service is configured with a 262K context window (262,144 tokens); the
-Qwen4 family supports up to 1M if you raise `--max-context` in the Strata run
-config. Thinking defaults to `high` effort. Qwen4-35B-A3B reads prompts much
-faster than the previous 125B model and keeps all its experts resident in the
-GPU cache, which is what makes multi-turn chat responsive.
+The service is configured with a 512K context window (524,288 tokens) using
+YaRN RoPE scaling (`--rope-scaling yarn --rope-scale 2`). Qwen4's native trained
+context is 262,144 tokens; the family supports up to 1M (`STRATA_CONTEXT=1048576`,
+roughly 24 GiB of slot sessions for two slots). Set `STRATA_CONTEXT` in `.env`
+and re-run `scripts/strata-install.sh` to change it. Because 512K+ extrapolates
+beyond the trained window, spot-check long documents for degradation. Thinking
+defaults to `high` effort. Qwen4-35B-A3B reads prompts much faster than the
+previous 125B model and keeps all its experts resident in the GPU cache, which
+is what makes multi-turn chat responsive.
 
 ## Quick start
 
@@ -94,13 +98,15 @@ instantly.
 ### Concurrency and cache
 
 The `sparkstack` profile serves Strata with `parallel=2` by default
-(`STRATA_PARALLEL` in `.env`, applied by `scripts/strata-install.sh`). Strata
-allocates about 3.03 GiB of KV session memory per slot: 2 slots take 6.05 GiB,
-4 slots take 12.10 GiB. On four simultaneous short requests with the full stack
-resident, `parallel=2` finished in 5.86 s wall time (18.0 GiB available at
-minimum) while `parallel=4` finished in 4.70 s wall time (10.8 GiB available).
-`parallel=2` keeps two conversations truly concurrent and leaves headroom for
-vision/audio cold profiles.
+(`STRATA_PARALLEL` in `.env`, applied by `scripts/strata-install.sh`). At 512K
+context Strata allocates about 5.98 GiB of KV session memory per slot, so 2
+slots take 11.96 GiB (at 256K it was 3.03 GiB/slot, 6.05 GiB total). On four
+simultaneous short requests with the full stack resident at 512K/`parallel=2`,
+all four finished in 4.41 s wall time with 13.8 GiB available at minimum. At
+256K, `parallel=2` took 5.86 s at 18.0 GiB available, while `parallel=4` took
+4.70 s at 10.8 GiB available. `parallel=2` keeps two conversations truly
+concurrent; raising `parallel=4` at 512K would need ~23.9 GiB of slot sessions
+and cut image/audio headroom substantially.
 
 Raise it for chat-heavy use with
 `strata profile set sparkstack parallel=4`, then restart chat
@@ -213,7 +219,7 @@ HTTP 401.
   description explicit and keep `tool_choice` at `auto` or `required`.
 - Images fail: send PNG or JPEG data URLs. The client sets the MIME type from
   the file extension.
-- Long prompts: the prompt, history, images and answer share the 262K window.
+- Long prompts: the prompt, history, images and answer share the 512K window.
   Qwen4-35B-A3B prefill is much faster than the previous 125B model; prompts
   larger than the window are rejected with HTTP 400, never truncated.
 

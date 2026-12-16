@@ -99,7 +99,7 @@ maps aliases and defaults the language from the voice.
 | `model` | required | Any string; use `zonos3` |
 | `input` | required | Text to speak |
 | `voice` | `imogen` via adapter | Alias from `config/tts/voices.json` or speaker id from `GET /v2/speakers` |
-| `response_format` | `mp3` via adapter | `mp3` (LibreChat-compatible audio/mpeg), `wav` (16-bit PCM mono 44.1 kHz) or `pcm` (raw float32 mono 44.1 kHz); backend native default is `pcm` |
+| `response_format` | `mp3` via adapter | `mp3` (streamed `audio/mpeg`, LibreChat-compatible), `wav` (16-bit PCM mono 44.1 kHz, buffered) or `pcm` (raw float32 mono 44.1 kHz, buffered); backend native default is `pcm` |
 | `language` | from voice alias | Text normalization/pronunciation language code (`en_gb`, `de`, `es`, …) |
 | `text_normalization` | `true` | Expands numbers, dates, currency and similar text |
 | `max_tokens` | server limit (2000 frames ≈ 133 s) | Frame budget for generated audio |
@@ -107,12 +107,27 @@ maps aliases and defaults the language from the voice.
 | `temperature`, `top_p`, `topk`, `repetition_penalty` | model defaults | Sampling controls (defaults: 0.75, 0.69, 80, 2.4) |
 | `speaker_mode`, `controls`, `speaker_embedding_*` | unset | Native ZONOS3 speaker/cloning and steering controls; see `/v2/capabilities` and `/v2/controls` |
 
-The HTTP adapter defaults to MP3 so OpenAI clients and LibreChat can play it
-directly; request `wav` or `pcm` explicitly for raw formats. ZIP and the
-VoiceDesign-era `speed`/`instruct` fields are not supported. Use `language` for
-phrase pacing and native `/v2/generate` controls for finer steering. LibreChat's
-Speech tab is wired to this adapter through the gateway with aliases `imogen`,
-`rupert`, `liesel`, `wolfgang`, `ximena`, `rodrigo`.
+The HTTP adapter defaults to streaming MP3 so OpenAI clients and LibreChat can
+start playback immediately; request `wav` or `pcm` explicitly for raw formats.
+ZIP and the VoiceDesign-era `speed`/`instruct` fields are not supported. Use
+`language` for phrase pacing and native `/v2/generate` controls for finer
+steering. LibreChat's Speech tab calls this adapter directly (bypassing LiteLLM
+because the gateway buffers speech responses) with aliases `imogen`, `rupert`,
+`liesel`, `wolfgang`, `ximena`, `rodrigo`.
+
+For `response_format=mp3` (the default), the adapter opens ZONOS3's native
+`/v2/generate` stream, converts float32 PCM frames to 16-bit PCM and feeds a
+single LAME encoder, returning `audio/mpeg` chunks progressively. Measured
+first-audio-byte latency was about **0.8 s** for a short sentence and **1.0 s**
+for a 1,599-character script (previously the whole response had to finish,
+taking 1.3–31 s before playback could start). LibreChat pipes the stream to its
+client, which starts playback via MediaSource before synthesis finishes.
+
+Long text is split at sentence/paragraph boundaries (`TTS_CHUNK_CHARS`, default
+600 characters); each chunk is streamed sequentially into the same encoder, so
+long replies play continuously and stay within the backend's ~133 s per-call
+frame budget. `wav` and `pcm` remain buffered and are combined by the adapter.
+The native `/v2/generate` route is unchanged.
 
 ## Python client
 
@@ -153,9 +168,11 @@ Measured with the default configuration on the GB10 (December 2026):
 - Text normalization is enabled by default. For email addresses, phone numbers
   or unusual names, writing them out phonetically/separated as you want them
   spoken gives the most predictable pronunciation.
-- One request can generate up to ~133 s of audio (`max_tokens=2000`); split
-  longer scripts into paragraphs. The service batches up to 2 syntheses
-  concurrently.
+- The speech adapter streams MP3 progressively through a single LAME encoder
+  and chunks inputs longer than `TTS_CHUNK_CHARS` (default 600 characters,
+  changeable via env) at sentence boundaries; WAV/PCM requests are buffered
+  and combined. The backend's ~133 s per-call frame budget applies to each
+  chunk, and the service batches up to 2 syntheses concurrently.
 
 ## Troubleshooting
 
@@ -168,5 +185,7 @@ Measured with the default configuration on the GB10 (December 2026):
 - **Silent/raw bytes in another client** — old clients that sent no
   `response_format` against the native backend got PCM; through the adapter the
   default is valid MP3. Request WAV/PCM explicitly when you want those bytes.
-- **Audio stops at the limit** — a single request hit the ~133 s frame budget;
-  split the text.
+- **Audio stops at the limit** — the HTTP adapter splits normal long text at
+  sentence boundaries and stitches chunks, so this usually means the native
+  `/v2/generate` route was called directly and hit the ~133 s frame budget;
+  split the text or send it through `/v1/audio/speech`.

@@ -4,25 +4,26 @@ The `whisper-x` service runs WhisperX 3.8.6 with Whisper `large-v3` on port
 `:9191`. It transcribes an audio file, adds word timings, and assigns speaker
 labels. The route is `POST /transcribe` with multipart form data.
 
-Diarization runs by default on this deployment and uses the GPU. A warm
-transcription of the short update-check clip took 3.4 s. An 8.7 s two-speaker
-clip took 4.1 s on the previous build, and a 41.5 s narration took 8.7 s. The
-first request after a restart can take several minutes while the alignment and
-diarization models load.
+Diarization runs by default on a CPU sidecar (`nemotron-diarizer`) so Whisper's
+GPU memory is not competed for. A warm transcription of a 27 s two-speaker clip
+took 10.0 s end-to-end; the Nemotron diarization step itself took about 0.5 s.
+The first request after a restart can take several minutes while the alignment
+model is fetched/loaded.
 
-This build uses WhisperX 3.8.6 with the pyannote 3.1 diarization pipeline by
-default. The pipeline uses AgglomerativeClustering, so it does not load the
-gated community-1 PLDA model. If diarization cannot be loaded, the service
-returns the transcription without speaker labels and logs a warning; restart it
-after fixing access.
+The default diarization backend is **NVIDIA Nemotron 3 Diarization**
+(`nvidia/Nemotron-3-Diarization`): 99.2M parameters, up to 8 speakers, 16 kHz
+mono input, ungated OpenMDW-1.1 weights (commercial and non-commercial use
+allowed). The sidecar runs Transformers 5.27.1 on CPU; files up to 350 s use
+offline inference and longer recordings use the model's streaming mode. Speaker
+labels are arrival-ordered (`SPEAKER_00`, `SPEAKER_01`, …).
 
-To try `pyannote/speaker-diarization-community-1` (published DER gains: AMI
-headset 17.0 vs 18.8, DIHARD 20.2 vs 21.4), accept that gated model's terms with
-the `HF_TOKEN` account, set `DIARIZATION_MODEL=pyannote/speaker-diarization-community-1`
-in `.env`, and restart the audio profile. The service already reads the variable
-and skips the 3.1 PLDA patch for community-1. Access is gated separately from
-the 3.1 terms; without approval the service falls back to transcription-only
-with speaker labels disabled.
+Set `DIARIZATION_BACKEND=pyannote` to use the local pyannote pipeline instead
+(`DIARIZATION_MODEL` selects its model; default
+`pyannote/speaker-diarization-3.1`). If Nemotron fails, WhisperX logs a warning
+and falls back to pyannote; if both fail it returns the transcription without
+speaker labels. Restart the service after fixing the backend. The optional
+`pyannote/speaker-diarization-community-1` upgrade is separately gated; this
+account still receives 403 for it, so do not set it unless access is approved.
 
 
 ## OpenAI-compatible text route
@@ -81,14 +82,16 @@ error.
 |---|---|
 | `file` | Audio file. Required. WAV and MP3 were tested. |
 | `language` | Language code such as `en`, or `auto`. The default is `auto`. |
-| `num_speakers` | Exact number of speakers. |
-| `min_speakers` | Lower bound when the count is unknown. |
-| `max_speakers` | Upper bound when the count is unknown. |
+| `num_speakers` | Target number of speakers; Nemotron keeps the N longest-duration speakers when it detects more (it cannot split one speaker into two). |
+| `min_speakers` | Accepted for compatibility; ignored by Nemotron (use pyannote if you need a minimum-speaker hint). |
+| `max_speakers` | Maximum number of speakers; Nemotron keeps the longest-duration speakers up to this limit. |
 
 The response contains `status`, `language`, `segments`, `word_segments`,
-`speakers`, `num_speakers` and `diarization_device`. Each segment has `start`,
-`end`, `text`, `speaker`, and `words`. Each word has `start`, `end`, `word`,
-`score` and `speaker`.
+`speakers`, `num_speakers`, `diarization_device` and `diarization_backend`
+(`nemotron`, `pyannote`, or `unavailable`). Each segment has `start`, `end`,
+`text`, `speaker`, and `words`. Each word has `start`, `end`, `word`, `score`
+and `speaker`. Nemotron's threshold is configurable with
+`DIARIZATION_THRESHOLD` (default `0.5`) on the `nemotron-diarizer` service.
 
 Transcriptions are serialized: a request that arrives while another one is
 running waits for it, because the shared models are not safe under concurrent
@@ -99,16 +102,15 @@ calls. `/health` keeps answering while a request waits.
 Use `language` when you know it. On the 8.7 s clip, `language=en` took 4.08 s and
 `auto` took 4.49 s, with the same text.
 
-Use `num_speakers` when the count is known and stable. When it is not, leave it
-out and set `min_speakers` and `max_speakers` instead. A wrong count can split
-one voice into two labels or merge two voices into one.
+Nemotron detects speakers automatically (up to 8) from arrival-ordered speaker
+channels. `num_speakers` and `max_speakers` trim extra speakers by total
+duration; they cannot add a speaker the model merged. In a clean test with two
+ZONOS3 voices, Nemotron found both speakers at the default threshold and
+`num_speakers=1` / `max_speakers=1` reduced the output to one label as
+expected.
 
 The labels are anonymous (`SPEAKER_00`, `SPEAKER_01`). The service does not know
 names. Map labels to people in your application if you need them.
-
-The clean two-speaker test gave the same labels with and without
-`num_speakers=2`, and the extra hint saved about 0.03 s. The hint matters more on
-noisy or overlapping audio.
 
 ## Word timings
 
@@ -127,40 +129,51 @@ Check those words before using the transcript for anything strict.
 
 ## Long audio
 
-The 41.5 s narration returned 8 segments in 8.7 s. The response includes the full
-transcript, so one request is fine for short recordings. For very long files,
-split at silence and transcribe the parts in order. That keeps each request
-smaller and lets you recover from a failed chunk.
+WhisperX handles long recordings in one request; the Nemotron sidecar switches
+from offline inference to its streaming mode (1.04 s latency configuration) for
+audio longer than 350 s, where the offline window would exceed the model's
+position limit. For multi-hour files, splitting at silence and transcribing the
+parts in order still reduces GPU memory use and lets you recover from a failed
+chunk.
 
 ## Troubleshooting
 
 - `422` or a missing file error: send the audio in a field named `file`.
 - Connection refused: start the audio profile with `./sparkstack.sh up audio`.
-- The first real request is slow: WhisperX loads the aligner and diarizer on
-  demand. `./sparkstack.sh test` checks `/health` only, so send a short clip after
-  a restart to warm the transcription path. `./sparkstack.sh eval` exercises the
-  core services, and `scripts/transcribe_client.py` is the quickest manual clip
-  check.
-- Speaker labels are missing even with a token: check the logs for
-  `Diarization unavailable`. For 3.1/community-1 the HF account must have
-  accepted that model's gated terms; correcting access requires a restart.
-- Speaker labels swap between similar voices: pass `num_speakers`, or use
-  `min_speakers` and `max_speakers` on longer recordings.
+- The first real request is slow: WhisperX loads the aligner on demand and the
+  first diagnostic is in the logs. `./sparkstack.sh test` checks `/health` and
+  the diarizer health, so send a short clip after a restart to warm the
+  transcription path. `./sparkstack.sh eval` exercises the core services, and
+  `scripts/transcribe_client.py` is the quickest manual clip check.
+- Speaker labels are missing: check `diarization_backend` in the response and
+  look for `Nemotron diarization failed` / `Diarization unavailable` in the
+  WhisperX logs. Verify the sidecar with
+  `./sparkstack.sh logs nemotron-diarizer` and `./sparkstack.sh test`. For the
+  pyannote fallback, the HF account must have accepted that model's gated terms.
+- Speaker labels swap between similar voices: pass `num_speakers` or
+  `max_speakers`, or lower `DIARIZATION_THRESHOLD` (e.g. `0.4`) and restart the
+  diarizer to detect more short speakers.
 - Language detection is wrong on a short clip: pass the language code directly.
 - An unsupported format fails: convert to WAV or MP3 first.
 
 The service definition lives in `docker-compose.yaml`. General stack setup is
 covered in the [README](../README.md).
 
-## Evaluated upgrades (not yet default)
+## Evaluated upgrades
 
-- **pyannote community-1** — the compose service already reads
-  `DIARIZATION_MODEL`; set it to `pyannote/speaker-diarization-community-1` after
-  accepting that model's separate gated terms with the `HF_TOKEN` account and
-  restart the audio profile. The current account has not been approved for
-  community-1, so the default stays 3.1 until that gate is accepted and a
-  labelled-audio DER check is done. Published gains: AMI headset DER 17.0 vs
-  18.8, DIHARD 20.2 vs 21.4.
+- **NVIDIA Nemotron 3 Diarization** — adopted as the default diarization backend
+  (99.2M parameters, up to 8 speakers, OpenMDW-1.1, ungated 397 MB safetensors).
+  Runs in the CPU `nemotron-diarizer` sidecar from
+  `models/nemotron-diarization/`; verified on a 27 s two-speaker clip with
+  correct alternating labels.
+
+- **pyannote community-1** — optional and separately gated; the HF gate still
+  returned 403 on Dec 16, 2026. Nemotron 3 Diarization is now the default
+  (ungated, 8 speakers); to use community-1, set
+  `DIARIZATION_BACKEND=pyannote` and
+  `DIARIZATION_MODEL=pyannote/speaker-diarization-community-1` in `.env` after
+  approval and restart the audio profile. Published gains over 3.1: AMI headset
+  DER 17.0 vs 18.8, DIHARD 20.2 vs 21.4.
 - **Qwen3-ASR-1.7B** (Apache-2.0, 30 languages + 22 Chinese dialects) was
   prototyped on the Spark in December 2026. Loading the 4.7 GB BF16 model took
   30.5 s (peak 4.7 GB GPU memory); warm transcription took 1.2–1.5 s per

@@ -61,9 +61,11 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
   parked-conversation cache in the unified pool is capped by
   `STRATA_CONVERSATION_CACHE_MIB` (default 2048 MiB; `0` disables parking;
   raise it only with memory headroom). Concurrent chat slots are controlled by
-  `STRATA_PARALLEL` (default 2; ~6 GiB of slot sessions; 4 uses ~12 GiB and
-  lowers 4-way latency, see [chat-api.md](chat-api.md#concurrency-and-cache)).
-  Benchmark evidence from `strata bench` lands in `data/strata-bench-*`.
+  `STRATA_PARALLEL` (default 2; at 512K context two slots take ~12 GiB, four
+  slots ~24 GiB; see [chat-api.md](chat-api.md#concurrency-and-cache)). Context
+  size is controlled by `STRATA_CONTEXT` (default 524288 with YaRN scaling;
+  native trained context is 262144). Benchmark evidence from `strata bench`
+  lands in `data/strata-bench-*`.
 
 ## Start on boot
 
@@ -119,19 +121,23 @@ The log is written to `data/watchdog.log`.
 - **Chat service will not start** — Strata must be installed first
   (`scripts/strata-install.sh`, pinned by `STRATA_REF`); `strata runtime status
   --profile sparkstack` shows the owned instance. A prompt larger than the
-  262K window is rejected with HTTP 400 by design.
+  512K window is rejected with HTTP 400 by design.
 - **`download llm` exits 7** — the Strata engine update was skipped because chat
   is loaded. Stop it with `strata runtime stop --profile sparkstack`, then
   re-run; the installer refuses to pair a new model with the old engine.
-- **WhisperX speaker labels fail** — accept the gated
-  [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
-  terms with the HF account behind `HF_TOKEN`.
+- **WhisperX speaker labels fail** — check `nemotron-diarizer` health/logs and
+  the response's `diarization_backend`. The default Nemotron model is ungated
+  and loads from `models/nemotron-diarization/`; if it fails, WhisperX falls
+  back to gated
+  [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1),
+  whose terms must be accepted with the HF account behind `HF_TOKEN`.
 
 ## Apps profile: LiteLLM + LibreChat
 
 The `apps` profile adds the authenticated gateway (`litellm`, Postgres
-`litellm-db`), the team web UI (`librechat`, MongoDB `librechat-db`), and RAG
-services (`vectordb` pgvector, `rag_api`, `rag-rerank`). It is
+`litellm-db`), the team web UI (`librechat`, MongoDB `librechat-db`), RAG
+services (`vectordb` pgvector, `rag_api`, `rag-rerank`) and self-hosted web
+search (`searxng`, `web-scraper`). It is
 included in the default `up` set and covered by `./sparkstack.sh test`. See
 [apps.md](apps.md) for keys, endpoints, registration, data paths and caveats.
 The direct 919x model ports remain open on the LAN; the gateway authenticates
@@ -167,10 +173,12 @@ BACKUP_KEEP=14 ./sparkstack.sh backup /path/to/backups
 The archive contains `config/`, `docker-compose.yaml`, `.env` (mode 600 in the
 archive), LibreChat uploads/images/data, `pg_dump` archives of the LiteLLM and
 RAG vector databases, and a `mongodump` archive of LibreChat when those
-**service names** are running.
-Model weights and `data/whisper-data` are intentionally excluded — they are
-large and reproducible. Archives are chmod 600 because they contain secrets;
-store them encrypted/off-box if you copy them.
+**service names** are running. The Meilisearch conversation index is not
+archived; LibreChat re-syncs conversations and messages from MongoDB on
+startup, so the index rebuilds after a restore. Model weights and
+`data/whisper-data` are intentionally excluded — they are large and
+reproducible. Archives are chmod 600 because they contain secrets; store them
+encrypted/off-box if you copy them.
 
 Restore basics:
 

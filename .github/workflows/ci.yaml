@@ -28,4 +28,7 @@ jobs:
           LIBRECHAT_JWT_REFRESH_SECRET: ci-placeholder
           LIBRECHAT_CREDS_KEY: ci-placeholder
           LIBRECHAT_CREDS_IV: ci-placeholder
+          SEARXNG_SECRET: ci-placeholder
+          WEB_SCRAPER_API_KEY: ci-placeholder
+          MEILI_MASTER_KEY: ci-placeholder
       - run: bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh scripts/backup.sh

@@ -48,9 +48,37 @@ endpoints:
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
 
+  - name: Nemotron Diarizer
+    group: apis
+    url: "http://nemotron-diarizer:8000/health"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
   - name: ZONOS3-Mini
     group: apis
     url: "http://tts-api:8000/health"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: SearXNG
+    group: apis
+    url: "http://searxng:8080/healthz"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: web-scraper
+    group: apis
+    url: "http://web-scraper:8000/health"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: Meilisearch
+    group: apis
+    url: "http://meilisearch:7700/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]

@@ -67,14 +67,25 @@ prefixes (the client does this when you pass `--role query` vs
 loss. For multimodal queries, prefix the text parts and leave `image_url`,
 `input_audio` and `input_video` parts unprefixed.
 
-The prebuilt LibreChat RAG API (`rag_api`) sends plain text to
-`/v1/embeddings` for both ingestion and `/query` and has no task-prefix
-controls. This stack therefore keeps LibreChat vectors **raw and consistent**
-on both sides rather than mixing prefixed queries with unprefixed chunks. In
-the bundled golden set, prefixes improve the average relevant-vs-irrelevant
-cosine gap (about 0.21 prefixed vs 0.17 raw). Using prefixes inside LibreChat
-would require a patched RAG image plus a full re-index of `data/rag-db`; direct
-API callers and `scripts/embed_client.py` should apply the prefixes above.
+SparkStack's LibreChat RAG API image (`docker/rag-api`) adds a small
+`sitecustomize`-style `.pth` patch that wraps `OpenAIEmbeddings` and applies
+the search task prefixes automatically: `task: search result | query: …` for
+`/query` queries and `title: none | text: …` for ingested chunks when
+`RAG_EMBEDDING_PREFIXES=true` (set in `docker-compose.yaml`). This keeps query
+and document vectors in the same prefixed space without changing LibreChat's
+config. In the bundled golden set, prefixes improve the average
+relevant-vs-irrelevant cosine gap (about 0.21 prefixed vs 0.17 raw).
+
+If the pgvector collection contains vectors embedded before this patch, clear
+it and re-index:
+
+```bash
+docker compose --profile apps exec vectordb psql -U raguser -d ragdb \
+  -c 'TRUNCATE langchain_pg_embedding;'
+```
+
+Then re-upload documents in LibreChat. Direct API callers and
+`scripts/embed_client.py` should still apply the prefixes above themselves.
 
 Optional storage optimization: the model supports Matryoshka truncation to
 512/256/128 dimensions. 256 dimensions keep roughly 98% of text quality at

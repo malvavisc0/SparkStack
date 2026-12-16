@@ -2,18 +2,38 @@
 
 from __future__ import annotations
 
+import array
 import asyncio
+import contextlib
+import io
 import json
+import logging
 import os
+import re
+import sys
 import time
+import wave
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 
 TTS_BACKEND = os.environ.get("TTS_BACKEND", "http://tts-zonos3:8000").rstrip("/")
 VOICES_FILE = os.environ.get("TTS_VOICES_FILE", "/config/voices.json")
 TIMEOUT = float(os.environ.get("TTS_TIMEOUT", "300"))
+CHUNK_CHARS = int(os.environ.get("TTS_CHUNK_CHARS", "600"))
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|(?<=[\u3002\uff01\uff1f])\s*|\n+")
+FORWARDED_SPEECH_FIELDS = (
+    "text_normalization",
+    "max_tokens",
+    "temperature",
+    "top_p",
+    "topk",
+    "repetition_penalty",
+    "speaker_mode",
+    "controls",
+)
 
 try:
     with open(VOICES_FILE, encoding="utf-8") as handle:
@@ -52,6 +72,7 @@ LANGUAGE_ALIASES = {
     "telugu": "te",
 }
 
+logger = logging.getLogger(__name__)
 app = FastAPI(title="SparkStack TTS API", version="1.0")
 SPEAKER_CACHE: dict[str, Any] = {"at": 0.0, "speakers": []}
 
@@ -137,6 +158,212 @@ async def to_mp3(wav_bytes: bytes) -> bytes:
     return stdout
 
 
+def split_text(text: str, limit: int = CHUNK_CHARS) -> list[str]:
+    limit = max(1, limit)
+    compact = " ".join(text.split())
+    if len(compact) <= limit:
+        return [compact]
+    units = [
+        " ".join(part.split())
+        for part in _SENTENCE_BREAK.split(text)
+    ]
+    units = [unit for unit in units if unit]
+    chunks: list[str] = []
+    current = ""
+    for unit in units:
+        if len(unit) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            piece = ""
+            for word in unit.split():
+                if len(word) > limit:
+                    if piece:
+                        chunks.append(piece)
+                        piece = ""
+                    while len(word) > limit:
+                        chunks.append(word[:limit])
+                        word = word[limit:]
+                    piece = word
+                elif piece and len(piece) + 1 + len(word) > limit:
+                    chunks.append(piece)
+                    piece = word
+                else:
+                    piece = f"{piece} {word}".strip()
+            current = piece
+        elif not current:
+            current = unit
+        elif len(current) + 1 + len(unit) <= limit:
+            current = f"{current} {unit}"
+        else:
+            chunks.append(current)
+            current = unit
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def combine_wav(parts: list[bytes]) -> bytes:
+    if len(parts) == 1:
+        return parts[0]
+    output = io.BytesIO()
+    params = None
+    with wave.open(output, "wb") as writer:
+        for part in parts:
+            with wave.open(io.BytesIO(part), "rb") as reader:
+                current = reader.getparams()
+                signature = (current.nchannels, current.sampwidth, current.framerate)
+                if params is None:
+                    params = current
+                    writer.setnchannels(current.nchannels)
+                    writer.setsampwidth(current.sampwidth)
+                    writer.setframerate(current.framerate)
+                elif signature != (
+                    params.nchannels,
+                    params.sampwidth,
+                    params.framerate,
+                ):
+                    raise HTTPException(
+                        502, "TTS backend returned inconsistent WAV formats"
+                    )
+                writer.writeframes(reader.readframes(reader.getnframes()))
+    return output.getvalue()
+
+
+def float32_to_pcm16(data: bytes) -> bytes:
+    samples = array.array("f")
+    samples.frombytes(data)
+    pcm = array.array(
+        "h",
+        (
+            32767
+            if sample >= 1.0
+            else -32768
+            if sample <= -1.0
+            else int(sample * 32767.0)
+            for sample in samples
+        ),
+    )
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    return pcm.tobytes()
+
+
+async def stream_mp3(
+    text: str, speaker_id: str, language: str, fields: dict[str, Any]
+) -> StreamingResponse:
+    chunks = split_text(text)
+
+    async def generate():
+        try:
+            lame = await asyncio.create_subprocess_exec(
+                "lame",
+                "--quiet",
+                "-r",
+                "-s",
+                "44.1",
+                "-m",
+                "m",
+                "-V",
+                "4",
+                "-",
+                "-",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as error:
+            logger.error("lame encoder unavailable: %s", error)
+            return
+        errors: list[str] = []
+
+        async def feed():
+            try:
+                async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+                    for index, chunk in enumerate(chunks, 1):
+                        request_payload = {
+                            **fields,
+                            "text": chunk,
+                            "speaker_embedding_id": speaker_id,
+                            "language": language,
+                            "stream": True,
+                            "format": "pcm",
+                        }
+                        async with client.stream(
+                            "POST", TTS_BACKEND + "/v2/generate", json=request_payload
+                        ) as response:
+                            if response.status_code != 200:
+                                detail = (await response.aread())[:1000].decode(
+                                    errors="replace"
+                                )
+                                raise RuntimeError(
+                                    "TTS backend request failed on chunk "
+                                    f"{index}/{len(chunks)}: "
+                                    + (detail or "unknown error")
+                                )
+                            if (
+                                response.headers.get("x-audio-format", "float32")
+                                != "float32"
+                            ):
+                                raise RuntimeError("unexpected TTS audio stream format")
+                            carry = b""
+                            async for raw in response.aiter_bytes():
+                                if not raw:
+                                    continue
+                                buffer = carry + raw
+                                usable = len(buffer) - (len(buffer) % 4)
+                                if usable == 0:
+                                    carry = buffer
+                                    continue
+                                carry = buffer[usable:]
+                                if lame.stdin is None:
+                                    raise RuntimeError("LAME input is closed")
+                                lame.stdin.write(float32_to_pcm16(buffer[:usable]))
+                                await lame.stdin.drain()
+                if lame.stdin is not None:
+                    lame.stdin.close()
+            except asyncio.CancelledError:
+                with contextlib.suppress(ProcessLookupError):
+                    lame.kill()
+                raise
+            except Exception as error:
+                errors.append(str(error))
+                with contextlib.suppress(ProcessLookupError):
+                    lame.kill()
+
+        feed_task = asyncio.create_task(feed())
+        try:
+            while True:
+                block = await lame.stdout.read(65536)
+                if not block:
+                    break
+                yield block
+        finally:
+            if not feed_task.done():
+                feed_task.cancel()
+                with contextlib.suppress(ProcessLookupError):
+                    lame.kill()
+            await asyncio.gather(feed_task, return_exceptions=True)
+            try:
+                await asyncio.wait_for(lame.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                lame.kill()
+                await lame.wait()
+            stderr = b""
+            if lame.stderr is not None:
+                stderr = await lame.stderr.read()
+            if errors:
+                logger.error("TTS stream failed: %s", errors[0])
+            elif stderr.strip() and b"libsndfile" not in stderr:
+                logger.warning("LAME: %s", stderr.decode(errors="replace")[:300])
+
+    return StreamingResponse(
+        generate(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.get("/health")
 @app.get("/v2/health")
 async def health() -> dict[str, Any]:
@@ -192,19 +419,41 @@ async def speech(body: dict[str, Any]) -> Response:
     }
     if body.get("seed") is not None:
         payload["seed"] = body["seed"]
+    for field in FORWARDED_SPEECH_FIELDS:
+        if body.get(field) is not None:
+            payload[field] = body[field]
+    for field, value in body.items():
+        if field.startswith("speaker_embedding_") and value is not None:
+            payload[field] = value
+    fields: dict[str, Any] = {}
+    if body.get("seed") is not None:
+        fields["seed"] = body["seed"]
+    for field in FORWARDED_SPEECH_FIELDS:
+        if body.get(field) is not None:
+            fields[field] = body[field]
+    for field, value in body.items():
+        if field.startswith("speaker_embedding_") and value is not None:
+            fields[field] = value
+    if requested_format == "mp3":
+        return await stream_mp3(text, speaker_id, language, fields)
+    chunks = split_text(text)
+    gathered: list[bytes] = []
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            response = await client.post(TTS_BACKEND + "/v1/audio/speech", json=payload)
+            for index, chunk in enumerate(chunks, 1):
+                payload["input"] = chunk
+                response = await client.post(
+                    TTS_BACKEND + "/v1/audio/speech", json=payload
+                )
+                if response.status_code != 200:
+                    raise HTTPException(
+                        response.status_code,
+                        f"TTS backend request failed on chunk {index}/{len(chunks)}: "
+                        + (response.text[:1000] or "unknown error"),
+                    )
+                gathered.append(response.content)
     except httpx.HTTPError as error:
         raise HTTPException(502, f"TTS backend unavailable: {error}") from error
-    if response.status_code != 200:
-        raise HTTPException(
-            response.status_code,
-            response.text[:1000] or "TTS backend request failed",
-        )
-    data = response.content
-    if requested_format == "mp3":
-        return Response(content=await to_mp3(data), media_type="audio/mpeg")
     if requested_format == "pcm":
-        return Response(content=data, media_type="audio/pcm")
-    return Response(content=data, media_type="audio/wav")
+        return Response(content=b"".join(gathered), media_type="audio/pcm")
+    return Response(content=combine_wav(gathered), media_type="audio/wav")

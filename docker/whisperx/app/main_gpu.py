@@ -19,6 +19,8 @@ import tempfile
 from contextlib import asynccontextmanager
 from typing import NamedTuple
 
+import pandas as pd
+import requests
 import semver.version
 import torch
 import torchaudio
@@ -73,6 +75,11 @@ diarize_pipeline = None
 diarization_disabled = False
 device = "cuda" if torch.cuda.is_available() else "cpu"
 compute_type = "float16" if device == "cuda" else "int8"
+DIARIZATION_BACKEND = os.getenv("DIARIZATION_BACKEND", "nemotron").strip().lower()
+NEMOTRON_DIARIZER_URL = os.getenv(
+    "NEMOTRON_DIARIZER_URL", "http://nemotron-diarizer:8000"
+).rstrip("/")
+NEMOTRON_TIMEOUT = float(os.getenv("NEMOTRON_TIMEOUT", "240"))
 
 # The models above are shared globals and CTranslate2/pyannote are not safe
 # under concurrent calls, so transcriptions serialize here. /health stays
@@ -131,11 +138,93 @@ async def health():
         "service": "whisperx-batch-gpu",
         "device": device,
         "diarization_device": os.getenv("DIARIZATION_DEVICE", device),
+        "diarization_backend": DIARIZATION_BACKEND,
+        "diarization_model": (
+            "nvidia/Nemotron-3-Diarization"
+            if DIARIZATION_BACKEND == "nemotron"
+            else os.getenv("DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1")
+        ),
         "model": f"whisper-{os.getenv('MODEL_NAME', 'large-v3')}",
         "cuda_available": torch.cuda.is_available(),
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-        "compute_capability": f"SM_{cap[0]}{cap[1]}"
+        "compute_capability": f"SM_{cap[0]}{cap[1]}",
     }
+
+
+def _speaker_dataframe(segments: list[dict]) -> pd.DataFrame:
+    rows = []
+    for segment in segments:
+        speaker = segment.get("speaker", 0)
+        label = f"SPEAKER_{speaker:02d}" if isinstance(speaker, int) else str(speaker)
+        rows.append(
+            (float(segment["start"]), float(segment["end"]), label)
+        )
+    if not rows:
+        return pd.DataFrame(columns=["start", "end", "speaker"])
+    return pd.DataFrame(rows, columns=["start", "end", "speaker"]).sort_values("start")
+
+
+def _nemotron_diarize(
+    path: str,
+    num_speakers: int | None,
+    min_speakers: int | None,
+    max_speakers: int | None,
+) -> pd.DataFrame:
+    fields = {}
+    if num_speakers is not None:
+        fields["num_speakers"] = str(num_speakers)
+    if min_speakers is not None:
+        fields["min_speakers"] = str(min_speakers)
+    if max_speakers is not None:
+        fields["max_speakers"] = str(max_speakers)
+    with open(path, "rb") as audio_file:
+        response = requests.post(
+            NEMOTRON_DIARIZER_URL + "/diarize",
+            files={
+                "file": (
+                    os.path.basename(path),
+                    audio_file,
+                    "application/octet-stream",
+                )
+            },
+            data=fields,
+            timeout=NEMOTRON_TIMEOUT,
+        )
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"Nemotron diarizer HTTP {response.status_code}: {response.text[:300]}"
+        )
+    payload = response.json()
+    return _speaker_dataframe(payload.get("segments", []))
+
+
+def _pyannote_diarize(
+    path: str,
+    diarize_device: str,
+    num_speakers: int | None,
+    min_speakers: int | None,
+    max_speakers: int | None,
+) -> pd.DataFrame:
+    global diarize_pipeline
+    if diarize_pipeline is None:
+        diarization_model = os.getenv(
+            "DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1"
+        )
+        if diarization_model.endswith(("3.1", "3.0")):
+            import pyannote.audio.pipelines.speaker_diarization as _sd
+
+            _sd.get_plda = lambda *args, **kwargs: None
+        diarize_pipeline = DiarizationPipeline(
+            model_name=diarization_model,
+            token=os.getenv("HF_TOKEN"),
+            device=diarize_device,
+        )
+    return diarize_pipeline(
+        path,
+        num_speakers=num_speakers,
+        min_speakers=min_speakers,
+        max_speakers=max_speakers,
+    )
 
 
 @app.post("/transcribe")
@@ -207,38 +296,42 @@ async def transcribe_audio(
             diarize_device = os.getenv("DIARIZATION_DEVICE", device)
             speakers = {}
             diarization_status = "unavailable"
+            diarization_backend = "unavailable"
             global diarize_pipeline, diarization_disabled
             if not diarization_disabled:
                 try:
                     logger.info(
-                        "👥 Step 3: Identifying speakers (device: %s) - GPU ACCELERATED!",
+                        "Step 3: identifying speakers (backend=%s, device=%s)",
+                        DIARIZATION_BACKEND,
                         diarize_device,
                     )
-                    if diarize_pipeline is None:
-                        diarization_model = os.getenv(
-                            "DIARIZATION_MODEL",
-                            "pyannote/speaker-diarization-3.1",
+                    diarize_segments = None
+                    if DIARIZATION_BACKEND == "nemotron":
+                        try:
+                            diarize_segments = await asyncio.to_thread(
+                                _nemotron_diarize,
+                                tmp_path,
+                                num_speakers,
+                                min_speakers,
+                                max_speakers,
+                            )
+                            diarization_backend = "nemotron"
+                        except Exception as nemotron_error:
+                            logger.warning(
+                                "Nemotron diarization failed (%s); "
+                                "falling back to pyannote",
+                                nemotron_error,
+                            )
+                    if diarize_segments is None:
+                        diarize_segments = await asyncio.to_thread(
+                            _pyannote_diarize,
+                            tmp_path,
+                            diarize_device,
+                            num_speakers,
+                            min_speakers,
+                            max_speakers,
                         )
-                        if diarization_model.endswith(("3.1", "3.0")):
-                            # The 3.1/3.0 pipelines use AgglomerativeClustering and do
-                            # not need the gated community-1 PLDA. Skip loading it.
-                            import pyannote.audio.pipelines.speaker_diarization as _sd
-                            _sd.get_plda = lambda *args, **kwargs: None
-                        diarize_pipeline = await asyncio.to_thread(
-                            DiarizationPipeline,
-                            model_name=diarization_model,
-                            token=os.getenv("HF_TOKEN"),
-                            device=diarize_device
-                        )
-
-                    # Run diarization
-                    diarize_segments = await asyncio.to_thread(
-                        diarize_pipeline,
-                        tmp_path,
-                        num_speakers=num_speakers,
-                        min_speakers=min_speakers,
-                        max_speakers=max_speakers
-                    )
+                        diarization_backend = "pyannote"
 
                     # Step 4: Assign speakers to words
                     logger.info("🔗 Step 4: Assigning speakers to words...")
@@ -256,8 +349,8 @@ async def transcribe_audio(
                     diarize_pipeline = None
                     logger.warning(
                         "Diarization unavailable: %s. Returning transcription without "
-                        "speaker labels. Accept access to the gated pyannote model and "
-                        "restart the service to re-enable diarization.",
+                        "speaker labels. Fix the diarization backend and restart the "
+                        "service to re-enable diarization.",
                         diarization_error,
                     )
 
@@ -271,7 +364,8 @@ async def transcribe_audio(
                 "word_segments": result.get("word_segments", []),
                 "speakers": speakers,
                 "num_speakers": len(speakers),
-                "diarization_device": diarization_status
+                "diarization_device": diarization_status,
+                "diarization_backend": diarization_backend,
             }
 
     except Exception as e:
@@ -303,7 +397,7 @@ async def root():
         "features": [
             "Perfect transcription (Whisper large-v3)",
             "Word-level timestamps (Wav2Vec2 alignment)",
-            "Speaker diarization (pyannote.audio) - GPU ACCELERATED",
+            "Speaker diarization (Nemotron 3 Diarization sidecar, 8 speakers)",
             "Full GPU acceleration (Blackwell SM_121 → SM_90 spoof)"
         ]
     }

@@ -2,9 +2,13 @@ name: sparkstack
 
 networks:
   sparkstack: {}
+  code:
+    name: sparkstack-code
+    internal: true
 
 volumes:
   dozzle_data: {}
+  meili_data: {}
   prometheus_data: {}
   grafana_data: {}
 
@@ -112,12 +116,41 @@ services:
       HF_TOKEN: ${HF_TOKEN:?set HF_TOKEN in .env}
       MODEL_NAME: large-v3
       DIARIZATION_DEVICE: cuda
+      DIARIZATION_BACKEND: ${DIARIZATION_BACKEND:-nemotron}
       DIARIZATION_MODEL: ${DIARIZATION_MODEL:-pyannote/speaker-diarization-3.1}
+      NEMOTRON_DIARIZER_URL: http://nemotron-diarizer:8000
       HF_HOME: /root/.cache/huggingface
+    depends_on:
+      nemotron-diarizer:
+        condition: service_started
     volumes:
       - ./data/whisper-data:/root/.cache/huggingface
       - ./data/whisper-data/torch:/root/.cache/torch
     <<: *gpu
+
+  nemotron-diarizer:
+    profiles: ["audio"]
+    labels: ["sparkstack=true"]
+    build:
+      context: .
+      dockerfile: docker/nemotron-diarizer/Dockerfile
+    image: sparkstack-nemotron-diarizer:latest
+    networks: [sparkstack]
+    restart: unless-stopped
+    volumes:
+      - ./models/nemotron-diarization:/models:ro
+    environment:
+      MODEL_PATH: /models
+      DIARIZATION_DEVICE: cpu
+      DIARIZATION_THRESHOLD: ${DIARIZATION_THRESHOLD:-0.5}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
 
   tts-zonos3:
     profiles: ["audio"]
@@ -170,6 +203,7 @@ services:
     environment:
       TTS_BACKEND: http://tts-zonos3:8000
       TTS_VOICES_FILE: /config/voices.json
+      TTS_CHUNK_CHARS: ${TTS_CHUNK_CHARS:-600}
     volumes:
       - ./config/tts/voices.json:/config/voices.json:ro
     healthcheck:
@@ -357,7 +391,7 @@ services:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: registry.librechat.ai/librechat-ai/librechat:latest
-    networks: [sparkstack]
+    networks: [sparkstack, code]
     depends_on:
       librechat-db:
         condition: service_healthy
@@ -365,6 +399,14 @@ services:
         condition: service_started
       rag-rerank:
         condition: service_started
+      searxng:
+        condition: service_started
+      web-scraper:
+        condition: service_started
+      code-interpreter:
+        condition: service_started
+      meilisearch:
+        condition: service_healthy
     ports: ["3080:3080"]
     environment:
       HOST: 0.0.0.0
@@ -374,6 +416,17 @@ services:
       CONFIG_PATH: /app/librechat.yaml
       RAG_API_URL: http://rag-rerank:8000
       RAG_PORT: "8000"
+      SEARXNG_INSTANCE_URL: http://searxng:8080
+      FIRECRAWL_API_URL: http://web-scraper:8000
+      FIRECRAWL_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
+      FIRECRAWL_VERSION: v2
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      LIBRECHAT_WEB_SEARCH_PROVIDER: ${LIBRECHAT_WEB_SEARCH_PROVIDER:-}
+      LIBRECHAT_WEB_SEARCH_SCRAPER: ${LIBRECHAT_WEB_SEARCH_SCRAPER:-}
+      LIBRECHAT_CODE_BASEURL: http://code-interpreter:8000
+      SEARCH: "true"
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       IMAGE_GEN_OAI_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       IMAGE_GEN_OAI_BASEURL: http://litellm:4000/v1
       IMAGE_GEN_OAI_MODEL: sparkstack-image
@@ -406,6 +459,88 @@ services:
     stop_grace_period: 75s
     restart: unless-stopped
 
+  searxng:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: searxng/searxng:latest
+    networks: [sparkstack]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./config/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  web-scraper:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    build:
+      context: .
+      dockerfile: docker/web-scraper/Dockerfile
+    image: sparkstack-web-scraper:latest
+    networks: [sparkstack]
+    environment:
+      SCRAPER_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  meilisearch:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    image: getmeili/meilisearch:v1.60.1
+    networks: [sparkstack]
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7700/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  code-interpreter:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    build:
+      context: .
+      dockerfile: docker/code-interpreter/Dockerfile
+    image: sparkstack-code-interpreter:latest
+    networks: [code]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=128m,mode=1777
+      - /mnt/data:rw,size=256m,mode=1777
+    mem_limit: 3g
+    cpus: 2.0
+    pids_limit: 196
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CODE_EXEC_TIMEOUT: "60"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
   vectordb:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
@@ -426,7 +561,10 @@ services:
   rag_api:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
-    image: registry.librechat.ai/librechat-ai/librechat-rag-api-dev-lite:latest
+    build:
+      context: .
+      dockerfile: docker/rag-api/Dockerfile
+    image: sparkstack-rag-api:latest
     networks: [sparkstack]
     depends_on:
       vectordb:
@@ -445,6 +583,7 @@ services:
       RAG_OPENAI_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       EMBEDDINGS_PROVIDER: openai
       EMBEDDINGS_MODEL: embeddinggemma-2
+      RAG_EMBEDDING_PREFIXES: "true"
       RAG_CHECK_EMBEDDING_CTX_LENGTH: "false"
       JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?set LIBRECHAT_JWT_SECRET in .env}
       COLLECTION_NAME: sparkstack

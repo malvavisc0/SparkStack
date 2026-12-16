@@ -8,8 +8,12 @@ The `apps` profile runs the authenticated front door and team UI:
 | `litellm-db` | internal | Postgres 16 for LiteLLM keys and usage |
 | `librechat` | `3080` | LibreChat team chat UI backed by the LiteLLM gateway |
 | `librechat-db` | internal | MongoDB 7 for LibreChat users/conversations/files |
+| `searxng` | internal | Self-hosted metasearch for LibreChat web search |
+| `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs |
+| `meilisearch` | internal | Meilisearch 1.60 for full-text conversation/message search (indexed from MongoDB on startup) |
+| `code-interpreter` | internal | Sandboxed Python 3.12/bash execution (numpy, pandas, matplotlib, openpyxl, jq) with artifact upload/download |
 | `vectordb` | internal | pgvector Postgres for LibreChat RAG embeddings |
-| `rag_api` | internal | LibreChat RAG API (chunk/embed/query via `embeddinggemma-2`) |
+| `rag_api` | internal | LibreChat RAG API (chunk/embed/query via `embeddinggemma-2`) with EmbeddingGemma task prefixes |
 | `rag-rerank` | internal | RAG API proxy that reranks `/query` results with `qwen3-reranker` |
 
 Every AI service is reachable through `http://spark:4000` with one gateway key.
@@ -146,19 +150,61 @@ own local accounts; they never see a gateway key.
 
 - **Chat:** the SparkStack custom endpoint talks to `sparkstack-chat` through
   LiteLLM, with reasoning max by default unless `chat_template_kwargs` disables it.
+  LibreChat's custom endpoint `tokenConfig` and both model presets set
+  `maxContextTokens: 524288`; without that override LibreChat falls back to its
+  built-in 32K context budget even though Strata is configured for 512K.
+  Both presets also set `executeCode: true`. Code execution talks to the
+  internal `code-interpreter` service (`LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000`):
+  Python 3.12 with numpy/pandas/matplotlib/openpyxl, bash and jq, non-root
+  user, read-only container root, 2 CPU / 3 GB / 196 pid limits, 60 s timeout,
+  and an isolated internal-only Docker network with no internet egress.
+  Scripts write outputs to `/mnt/data`; generated files become chat
+  attachments, and uploaded files can be staged into `/mnt/data`. The sandbox
+  is stateless per execution and keeps uploaded/artifact bytes in memory for
+  23 h (cleared on restart). The old "Code execution is not authorized" error
+  came from the default hosted Code API URL; no API key is needed with this
+  internal service.
+  The model picker has two config presets: **SparkStack Research** (default)
+  and **SparkStack Chat**. Both presets pre-enable file search, code execution,
+  memory, ask-user-question, background execution and artifacts, and include
+  conversation starters. The research preset is configured in
+  `config/librechat/librechat.yaml` with `webSearch: true` and a `promptPrefix`
+  that requires fact-checking, inline citations, human-readable prose and no
+  unvisited URLs. Web search uses the local `searxng` instance plus
+  `web-scraper` by default, both internal to the `apps` network. To use Tavily
+  instead, set `TAVILY_API_KEY`, `LIBRECHAT_WEB_SEARCH_PROVIDER=tavily` and
+  `LIBRECHAT_WEB_SEARCH_SCRAPER=tavily` in `.env`, recreate/reload LibreChat,
+  and the config's `webSearch` block resolves the provider from env. The local
+  pair stays available as a fallback when the selection vars are omitted.
+  The `interface` defaults also enable file citations, context usage,
+  temporary chats, bookmarks, multi-conversation, saved prompts, memories,
+  code UI and pinned `web_search`/`file_search`/`execute_code` tools.
+- **Conversation search:** LibreChat's Meilisearch integration (`SEARCH=true`,
+  `MEILI_HOST=http://meilisearch:7700`, generated `MEILI_MASTER_KEY`) indexes
+  conversations and messages for full-text search. The index is rebuilt/synced
+  from MongoDB on LibreChat startup, so it is safe if the `meili_data` volume
+  is empty after a restore.
 - **RAG / file search:** `rag_api` + `vectordb` ingest uploaded files with
   `embeddinggemma-2` via LiteLLM and store pgvector chunks under `data/rag-db/`.
-  `rag-rerank` sits in front of `/query` and reranks retrieved chunks with
-  `qwen3-reranker`, converting relevance to distance for LibreChat. Use the
-  file-search attachment flow in chat (or Agents). Embedding requests from the
-  RAG API use raw text (no EmbeddingGemma task prefix); re-index if you later
-  add prefix handling.
+  The derived `sparkstack-rag-api` image injects EmbeddingGemma search task
+  prefixes on both query and document embeddings when
+  `RAG_EMBEDDING_PREFIXES=true`; `rag-rerank` sits in front of `/query` and
+  reranks retrieved chunks with `qwen3-reranker`, converting relevance to
+  distance for LibreChat. Use the file-search attachment flow in chat (or
+  Agents). **Re-index any vectors created before this change**: clear the
+  pgvector collection (`docker compose --profile apps exec vectordb psql -U raguser -d ragdb -c 'TRUNCATE langchain_pg_embedding;'`)
+  and re-upload files.
 - **Voice:** microphone STT uses the gateway `/v1/audio/transcriptions` route
-  (`whisper-large-v3`, text only); read-aloud TTS uses gateway
-  `/v1/audio/speech` (`zonos3`, MP3, friendly voice aliases: imogen, rupert,
-  liesel, wolfgang, ximena, rodrigo). The Speech tab defaults to external
-  engines; the full WhisperX `/stt/transcribe` API still exposes timestamps and
-  speaker labels for programmatic clients.
+  (`whisper-large-v3`, text only); read-aloud TTS calls the streaming adapter
+  directly (`zonos3`, MP3, friendly voice aliases: imogen, rupert, liesel,
+  wolfgang, ximena, rodrigo) because LiteLLM buffers speech responses. MP3 is
+  streamed from the first generated frame (about 0.8 s to first audio), long
+  inputs are split at sentence boundaries (`TTS_CHUNK_CHARS`, default 600), and
+  playback starts while the rest is still rendering. External API clients can
+  still use gateway `/v1/audio/speech`. The Speech tab defaults to external
+  engines; the full WhisperX `/stt/transcribe` API exposes timestamps and
+  speaker labels using an ungated Nemotron 3 Diarization CPU sidecar (up to 8
+  speakers, with optional pyannote fallback) for programmatic clients.
 - **Image generation/editing:** LibreChat has `IMAGE_GEN_OAI_*` configured
   against the gateway `sparkstack-image` model (FLUX.3 Klein NVFP4/BF16). Enable
   the **Agents** endpoint, create an agent with the **OpenAI Image Tools**
@@ -173,15 +219,21 @@ LibreChat data persists in `data/librechat/`, its MongoDB in
 
 App secrets (`LITELLM_DB_PASSWORD`, `RAG_DB_PASSWORD`, `LITELLM_MASTER_KEY`,
 `LIBRECHAT_JWT_SECRET`, `LIBRECHAT_JWT_REFRESH_SECRET`, `LIBRECHAT_CREDS_KEY`,
-`LIBRECHAT_CREDS_IV`) are generated automatically into `.env` when stack commands
-load missing or placeholder values. Set `LIBRECHAT_URL=http://<spark-ip>:3080` if
-links in LibreChat should use the LAN address.
+`LIBRECHAT_CREDS_IV`, `SEARXNG_SECRET`, `WEB_SCRAPER_API_KEY`,
+`MEILI_MASTER_KEY`) are generated automatically into `.env` when stack commands
+load missing or placeholder values. Set `LIBRECHAT_URL=http://<spark-ip>:3080`
+if links in LibreChat should use the LAN address. Add optional `TAVILY_API_KEY`
+yourself if you want the Tavily research provider.
 
 ## Coverage and limits
 
 - Covered through `:4000`: chat, embeddings, images (OpenAI + native async),
   rerank, TTS (speech + speakers), STT (OpenAI text route + native pass-through),
-  decisions.
+  decisions. The `apps` profile also includes self-hosted web search/scraping
+  for LibreChat (or optional Tavily via env), prefixed RAG embeddings, long-form
+  streaming TTS, sandboxed code execution (`code-interpreter`), conversation
+  search (`meilisearch`), and the default Research / Chat model presets with
+  512K context and full default tool set.
 - **Not modelled as first-class LiteLLM models:** decisions and full WhisperX
   `/transcribe` are pass-through routes; image native jobs use two pass-through
   routes; TTS uses the native LiteLLM audio speech handler backed by the
@@ -217,3 +269,20 @@ links in LibreChat should use the LAN address.
   before first start or chown `data/librechat` to 1000:1000.
 - **LibreChat shows no model** — check `docker logs sparkstack-librechat-1`,
   LiteLLM health on `:4000`, and `registrationEnabled` in `/api/config`.
+- **Web search fails or returns no results** — check the logs for `searxng`
+  and `web-scraper`; both must be healthy in the `apps` profile. With Tavily,
+  confirm `TAVILY_API_KEY` is set and both `LIBRECHAT_WEB_SEARCH_PROVIDER` and
+  `LIBRECHAT_WEB_SEARCH_SCRAPER` equal `tavily`, then restart LibreChat. A
+  research answer must cite only URLs the search/scrape tools actually opened.
+- **Conversation search is disabled or empty** — verify `meilisearch` is
+  healthy (`./sparkstack.sh test`), `SEARCH=true` and `MEILI_HOST` /
+  `MEILI_MASTER_KEY` reach LibreChat, then restart LibreChat; it re-syncs the
+  MongoDB conversations into Meilisearch on startup.
+- **Code execution is unauthorized or fails** — verify `./sparkstack.sh logs
+  code-interpreter` and `./sparkstack.sh test`. LibreChat needs
+  `LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000` and the internal `code`
+  Docker network. Only Python and bash are installed (unsupported languages
+  return a stderr message); scripts have no internet access and writes outside
+  `/mnt/data`/`/tmp` are blocked by the read-only sandbox. The old
+  "Code execution is not authorized" error came from the default hosted Code
+  API URL; the internal sandbox needs no API key.

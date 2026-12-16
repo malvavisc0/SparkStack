@@ -127,13 +127,13 @@
                 <li class="svc">
                   <span class="svc__port">:9191</span>
                   <span class="svc__name">Speech-to-text</span>
-                  <span class="svc__meta">WhisperX · 3 GB</span>
+                  <span class="svc__meta">WhisperX + Nemotron · 3 GB</span>
                   <span class="led led--cold" aria-hidden="true"></span>
                 </li>
                 <li class="svc">
                   <span class="svc__port">:9192</span>
                   <span class="svc__name">Text-to-speech</span>
-                  <span class="svc__meta">ZONOS3 · 1.85 GB RAM</span>
+                  <span class="svc__meta">ZONOS3-Mini · 1.85 GB RAM</span>
                   <span class="led led--cold" aria-hidden="true"></span>
                 </li>
                 <li class="svc">
@@ -145,7 +145,7 @@
                 <li class="svc">
                   <span class="svc__port">:3080</span>
                   <span class="svc__name">Web chat</span>
-                  <span class="svc__meta">LibreChat · chat + RAG + voice</span>
+                  <span class="svc__meta">LibreChat · chat + code + RAG + voice + web research</span>
                   <span class="led led--ok" aria-hidden="true"></span>
                 </li>
                 <li class="svc">
@@ -246,14 +246,14 @@
             <tr role="row">
               <td class="manifest__port" role="cell">:9191</td>
               <th class="manifest__service" scope="row" role="rowheader">Speech-to-text</th>
-              <td class="manifest__model" role="cell">Whisper large-v3 + pyannote <span>· word timings, speakers</span></td>
+              <td class="manifest__model" role="cell">Whisper large-v3 + Nemotron 3 <span>· word timings, up to 8 speakers</span></td>
               <td class="num" role="cell">~3 GB</td>
               <td class="end" role="cell"><span class="tag tag--cold">Cold</span></td>
             </tr>
             <tr role="row">
               <td class="manifest__port" role="cell">:9192</td>
               <th class="manifest__service" scope="row" role="rowheader">Text-to-speech</th>
-              <td class="manifest__model" role="cell">ZONOS3-Mini <span>· 27 voices, CPU-only</span></td>
+              <td class="manifest__model" role="cell">ZONOS3-Mini <span>· 27 voices, CPU-only, streaming MP3</span></td>
               <td class="num" role="cell">~1.85 GB</td>
               <td class="end" role="cell"><span class="tag tag--cold">Cold</span></td>
             </tr>
@@ -313,7 +313,7 @@
         <header class="head">
           <p class="label"><span>02</span><span class="label__rule" aria-hidden="true"></span><span>Endpoints</span></p>
           <h2 id="endpoints-title">The Spark is the server. Everything else is a client.</h2>
-          <p class="head__lede">Point agents, apps and other machines at one authenticated base URL: <code>http://spark:4000/v1</code>. LiteLLM front-loads chat, embeddings, images, rerank, TTS, STT, decisions and native image jobs with one shared key (or optional virtual keys); LibreChat is the team web UI on top of it: chat, file-search RAG, voice and image agents.</p>
+          <p class="head__lede">Point agents, apps and other machines at one authenticated base URL: <code>http://spark:4000/v1</code>. LiteLLM front-loads chat, embeddings, images, rerank, TTS, STT, decisions and native image jobs with one shared key (or optional virtual keys); LibreChat is the team web UI on top of it: chat, sandboxed Python/bash code execution, web research, file-search RAG, streaming voice and image agents.</p>
         </header>
 
         <ul class="cards" role="list">
@@ -321,7 +321,7 @@
             <p class="card__meta"><span class="card__no">:9193</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
             <h3 class="card__title">Chat + vision</h3>
             <p class="card__route">POST /v1/chat/completions · sparkstack-chat</p>
-            <p class="card__fact">35B MoE (3B active), 262K context (1M capable), tool calling, reasoning off/low/high/xhigh. UD-Q4_K_XL at 97.7% top-answer agreement with BF16.</p>
+            <p class="card__fact">35B MoE (3B active), 512K context via YaRN (1M capable), tool calling, reasoning off/low/high/xhigh. UD-Q4_K_XL at 97.7% top-answer agreement with BF16.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/chat-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: chat and vision</span></a>
           </li>
           <li class="card">
@@ -356,14 +356,14 @@
             <p class="card__meta"><span class="card__no">:9191</span><span class="card__profile card__profile--cold"><span class="led led--cold" aria-hidden="true"></span>Cold</span></p>
             <h3 class="card__title">Speech-to-text</h3>
             <p class="card__route">POST /stt/transcribe · gateway pass-through</p>
-            <p class="card__fact">Word timings and speaker labels. 41.5&nbsp;s of audio transcribed in 8.7&nbsp;s.</p>
+            <p class="card__fact">Word timings and up to 8 speaker labels (Nemotron 3 on CPU). A 27&nbsp;s two-speaker clip transcribed in 10&nbsp;s.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/speech-to-text-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: speech to text</span></a>
           </li>
           <li class="card">
             <p class="card__meta"><span class="card__no">:9192</span><span class="card__profile card__profile--cold"><span class="led led--cold" aria-hidden="true"></span>Cold</span></p>
             <h3 class="card__title">Text-to-speech</h3>
             <p class="card__route">POST /v1/audio/speech · zonos3</p>
-            <p class="card__fact">27 preset voices at 44.1&nbsp;kHz. CPU-only, about 2.3× real time, no GPU memory.</p>
+            <p class="card__fact">27 preset voices at 44.1&nbsp;kHz. CPU-only, no GPU memory; streaming MP3 starts in ~0.8&nbsp;s.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/text-to-speech-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: text to speech</span></a>
           </li>
           <li class="card">
@@ -376,8 +376,8 @@
           <li class="card">
             <p class="card__meta"><span class="card__no">:3080</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
             <h3 class="card__title">Web chat</h3>
-            <p class="card__route">LibreChat · browser · chat + RAG + voice</p>
-            <p class="card__fact">Local accounts, chat with SparkStack, file-search RAG over our embeddings + reranker, microphone STT and read-aloud TTS, plus image agents using Flux. No TLS in this profile.</p>
+            <p class="card__route">LibreChat · browser · chat + code + RAG + voice + web research</p>
+            <p class="card__fact">Local accounts, a default SparkStack Research preset with 512K context, fact-checked web search over self-hosted SearXNG + page reader (or Tavily via env), sandboxed Python/bash code execution with data libraries and artifacts, file-search RAG over prefixed embeddings + reranker, full-text conversation search, memories, artifacts, temporary chats, microphone STT and long-form streaming TTS, plus image agents using Flux. No TLS in this profile.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/apps.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: LibreChat</span></a>
           </li>
           <li class="card">
@@ -654,7 +654,7 @@ cp .env.example .env</code></pre>
           <ul class="fine__list" role="list">
             <li><strong>Trusted LAN only.</strong> One shared <code>LITELLM_MASTER_KEY</code> protects chat, the LiteLLM gateway (:4000) and Prometheus scraping; LibreChat (:3080) has local user accounts and talks only to chat through the gateway. The direct 919x services remain reachable on the LAN, TLS is not configured by request, and the log viewer can control Docker. Never port-forward the 919x/4000/3080 ports — use a VPN or firewall. <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security notes</a></li>
             <li><strong>One machine.</strong> Designed and budgeted for the DGX Spark: GB10, 128&nbsp;GB of unified memory.</li>
-            <li><strong>Gated models.</strong> FLUX.3 Image Klein ComfyUI and pyannote need their terms accepted with the Hugging Face account behind your token; pyannote community-1 is a separately gated optional upgrade.</li>
+            <li><strong>Gated models.</strong> FLUX.3 Image Klein ComfyUI needs its terms accepted with the Hugging Face account behind your token. Nemotron 3 Diarization is ungated; optional pyannote fallback models are gated (community-1 separately).</li>
             <li><strong>Mixed licenses.</strong> SparkStack is MIT. Each model keeps its own license; the full table is in the <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/models.md">models guide</a>.</li>
           </ul>
         </div>

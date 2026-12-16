@@ -20,7 +20,7 @@ your LAN — agents, apps, other machines — are its clients:
 | `:9199` | browser | Prometheus metrics | [metrics](docs/metrics.md) |
 | `:9200` | browser | Grafana dashboards | [metrics](docs/metrics.md) |
 | `:4000` | LiteLLM gateway | authenticated one-stop API: chat, embeddings, images, rerank, TTS, STT, decisions | [apps](docs/apps.md) |
-| `:3080` | browser | LibreChat team UI (auth + chat + RAG file search + voice + image agents) | [apps](docs/apps.md) |
+| `:3080` | browser | LibreChat team UI (auth + chat + Research web search + 512K context + sandboxed code execution + RAG file search + conversation search + streaming voice + image agents) | [apps](docs/apps.md) |
 
 Prefix any endpoint with your Spark's LAN address. `./sparkstack.sh server`
 prints the full map anytime. Set a static DHCP lease so the address never
@@ -35,8 +35,8 @@ agents, RAG over your own documents and media, local voice assistants, batch
 image generation and routing inside agent loops.
 
 **The chat model is the product.** It runs Qwen4-35B-A3B (UD-Q4_K_XL, 35B MoE,
-3B active) with text and image input, served by Strata on the host with a 262K
-context configured (1M capable), MTP speculative decoding and tool calling —
+3B active) with text and image input, served by Strata on the host with a 512K
+context configured via YaRN (1M capable), MTP speculative decoding and tool calling —
 fast prefill and responsive decode on the Spark. Decisions, embeddings and
 reranking run on llama.cpp; images run FLUX.3 Image Klein NVFP4/BF16 on
 ComfyUI. Chat, utility, status and apps fit in the Spark's 128 GB unified
@@ -129,11 +129,12 @@ source repository, with the full license and per-file breakdown, is in
 | Reranking | Qwen3-Reranker-0.6B Q8_0 | ~610 MB | [Qwen3-Reranker](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |
 | Images | FLUX.3 Image Klein NVFP4 (default) + BF16 (quality toggle), Qwen3-VL-4B BF16 text encoder, FLUX.2 VAE (ComfyUI) | ~26 GB | [FLUX.3 Image Klein ComfyUI](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy) |
 | Hires upscalers | RealESRGAN_x4, 4x-UltraSharp, SeedVR2-3B NVFP4 + VAE | ~2.6 GB | [Real-ESRGAN](https://huggingface.co/ai-forever/Real-ESRGAN) · [UltraSharp](https://huggingface.co/Afizi/4x-UltraSharp.pth) · [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) |
-| Speech-to-text | Whisper large-v3 + pyannote speaker-diarization-3.1 | ~3 GB | [Whisper](https://huggingface.co/Systran/faster-whisper-large-v3) · [pyannote](https://huggingface.co/pyannote/speaker-diarization-3.1) |
-| Text-to-speech | ZONOS3-Mini ggml Q4_0/Q8_0 PTQ | ~1.1 GB model, ~1.85 GB RAM (CPU-only) | [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) |
+| Speech-to-text | Whisper large-v3 + Nemotron 3 Diarization (8 speakers) | ~3 GB + 400 MB CPU sidecar (~0.5 GB RAM) | [Whisper](https://huggingface.co/Systran/faster-whisper-large-v3) · [Nemotron 3](https://huggingface.co/nvidia/Nemotron-3-Diarization) |
+| Text-to-speech | ZONOS3-Mini ggml Q4_0/Q8_0 PTQ (streaming MP3) | ~1.1 GB model, ~1.85 GB RAM (CPU-only), ~0.8 s to first audio | [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) |
 
-FLUX.3 and pyannote are gated: accept their terms with the same HF account as
-`HF_TOKEN`. pyannote community-1 is optional and separately gated. WhisperX
+FLUX.3 is gated: accept its terms with the same HF account as `HF_TOKEN`.
+Nemotron 3 Diarization is ungated; optional pyannote fallback models are gated
+(community-1 separately). WhisperX
 downloads language-specific alignment models into `data/whisper-data` on
 demand. Alternate ESRGAN upscalers go in
 `models/flux3-klein-comfy/upscale_models/`; SeedVR2 files live alongside the

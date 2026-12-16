@@ -34,7 +34,7 @@ VENDOR_DIR="$ROOT/vendor"
 LLAMA_URL="https://github.com/ggml-org/llama.cpp"
 
 # Every profile that has buildable services (so `build` covers them all).
-BUILD_PROFILES=(vision utility tools audio)
+BUILD_PROFILES=(vision utility tools audio apps)
 # Chat (Strata/Qwen4), utility, status and apps are the ship set. vision and
 # audio are cold profiles — start them on demand (`./sparkstack.sh up vision
 # audio`).
@@ -61,6 +61,9 @@ defaults = {
     "LIBRECHAT_JWT_REFRESH_SECRET": "change-me-to-random-32-bytes-or-more",
     "LIBRECHAT_CREDS_KEY": "change-me-to-64-hex-characters",
     "LIBRECHAT_CREDS_IV": "change-me-to-32-hex-characters",
+    "SEARXNG_SECRET": "change-me",
+    "WEB_SCRAPER_API_KEY": "change-me",
+    "MEILI_MASTER_KEY": "change-me",
 }
 generated = {
     "LITELLM_DB_PASSWORD": lambda: secrets.token_hex(16),
@@ -70,6 +73,9 @@ generated = {
     "LIBRECHAT_JWT_REFRESH_SECRET": lambda: secrets.token_hex(32),
     "LIBRECHAT_CREDS_KEY": lambda: secrets.token_hex(32),
     "LIBRECHAT_CREDS_IV": lambda: secrets.token_hex(16),
+    "SEARXNG_SECRET": lambda: secrets.token_hex(32),
+    "WEB_SCRAPER_API_KEY": lambda: secrets.token_hex(24),
+    "MEILI_MASTER_KEY": lambda: secrets.token_hex(32),
 }
 lines = text.splitlines()
 found = {}
@@ -238,7 +244,11 @@ download_models() { # group: all|llm|image|utility|audio
       dl Zyphra/ZONOS3-Mini "$tts_dir" \
          gguf/backbone-ptq.gguf gguf/zac-keep2.gguf \
          gguf/spk-encoder.gguf gguf/steer.gguf
-      dl Zyphra/ZONOS3-Mini "$tts_dir" --include 'gguf/voices/*' ;;
+      dl Zyphra/ZONOS3-Mini "$tts_dir" --include 'gguf/voices/*'
+      # Open-weight speaker diarization sidecar (ungated, 8 speakers).
+      dl nvidia/Nemotron-3-Diarization "$MODELS_DIR/nemotron-diarization" \
+         --revision "${NEMOTRON_DIARIZATION_REF:-52a432672732425e4c19765b9fec9b5810e6f4ba}" \
+         --include '*.json' --include 'model.safetensors' --include 'README.md' ;;
   esac
   verify_models "$group"
 }
@@ -288,6 +298,9 @@ verify_models() { # group
         tts/ZONOS3-Mini/gguf/voices/English/Imogen_en-British_F_1.embedding.npy
         tts/ZONOS3-Mini/gguf/voices/German/Liesel_de_F_1.embedding.npy
         tts/ZONOS3-Mini/gguf/voices/Spanish/Ximena_es_F_1.embedding.npy
+        nemotron-diarization/config.json
+        nemotron-diarization/processor_config.json
+        nemotron-diarization/model.safetensors
       ) ;;
   esac
   for name in "${files[@]}"; do
@@ -504,8 +517,8 @@ post_json() { # port path json -> prints response body
 test_service() { # name  — runs one check; records failure
   local name="$1"
   case "$name" in
-    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|rag-rerank) ;;
-    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|rag-rerank)" ;;
+    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|nemotron-diarizer|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|meilisearch|code-interpreter|rag-rerank|searxng|web-scraper) ;;
+    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|nemotron-diarizer|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|meilisearch|code-interpreter|rag-rerank|searxng|web-scraper)" ;;
   esac
   if [ "$name" = "llm-strata" ]; then
     if ! strata_running; then
@@ -662,6 +675,15 @@ check_librechat() {
  && echo "    librechat: web UI responding on :$port, registration enabled"
 }
 
+check_nemotron-diarizer() {
+  docker compose -p sparkstack exec -T nemotron-diarizer python3 -c '
+import json, urllib.request
+with urllib.request.urlopen("http://localhost:8000/health", timeout=10) as response:
+    data = json.load(response)
+assert response.status == 200 and data.get("status") == "healthy", data
+' && echo "    nemotron-diarizer: health ok (8-speaker diarization)"
+}
+
 # rag-rerank: proxy health + upstream RAG API, both internal to the apps network
 check_rag-rerank() {
   docker compose -p sparkstack exec -T rag-rerank python3 -c '
@@ -672,12 +694,47 @@ for url in ("http://localhost:8000/health", "http://rag_api:8000/health"):
 ' && echo "    rag-rerank: proxy and RAG API healthy"
 }
 
+check_meilisearch() {
+  docker compose -p sparkstack exec -T meilisearch curl -fsS http://localhost:7700/health | grep -q available \
+    && echo "    meilisearch: conversation search healthy"
+}
+
+check_code-interpreter() {
+  docker compose -p sparkstack exec -T code-interpreter python3 -c '
+import json, urllib.request
+body = json.dumps({"lang": "py", "code": "import pandas as pd\nprint(6 * 7)"}).encode()
+request = urllib.request.Request(
+    "http://localhost:8000/exec",
+    data=body,
+    headers={"Content-Type": "application/json"},
+    method="POST",
+)
+with urllib.request.urlopen(request, timeout=30) as response:
+    data = json.load(response)
+assert data.get("stdout", "").strip() == "42", data
+' && echo "    code-interpreter: python/bash sandbox healthy"
+}
+
+check_searxng() {
+  docker compose -p sparkstack exec -T searxng wget -q -O /dev/null \
+    http://127.0.0.1:8080/healthz \
+    && echo "    searxng: JSON search service healthy"
+}
+
+check_web-scraper() {
+  docker compose -p sparkstack exec -T web-scraper python3 -c '
+import urllib.request
+with urllib.request.urlopen("http://localhost:8000/health", timeout=10) as response:
+    assert response.status == 200
+' && echo "    web-scraper: page reader healthy"
+}
+
 cmd_test() {
   ensure_docker
   ensure_env
   TEST_SKIPPED=0
   local svc
-  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x tts-api status prometheus grafana gpu-exporter litellm librechat rag-rerank; do
+  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x nemotron-diarizer tts-api status prometheus grafana gpu-exporter litellm librechat meilisearch code-interpreter rag-rerank searxng web-scraper; do
     test_service "$svc" || true
   done
   if [ "$TEST_FAILURES" -gt 0 ]; then
@@ -786,7 +843,7 @@ cmd_update() {
   # health endpoint rather than the compose profile helper.
   local running=()
   local restart_llm=0
-  for p in "${BUILD_PROFILES[@]}" status apps; do
+  for p in "${BUILD_PROFILES[@]}" status; do
     if profile_running "$p"; then running+=("$p"); fi
   done
   if strata_running; then restart_llm=1; fi

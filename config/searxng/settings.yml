@@ -1,0 +1,17 @@
+use_default_settings: true
+
+general:
+  instance_name: "SparkStack Search"
+  contact_url: "http://searxng:8080/"
+
+server:
+  limiter: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 1
+  default_lang: "en"
+  formats:
+    - html
+    - json

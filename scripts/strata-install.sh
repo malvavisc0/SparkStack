@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install/update the Strata chat stack: terminal, engine, model, serving profile.
-#   STRATA_REF=v0.2.32   a release tag (reproducible boxes) — default
+#   STRATA_REF=v0.2.33   a release tag (reproducible boxes) — default
 #   STRATA_REF=latest    follow upstream releases
 # Mirrors the LLAMA_REF/COMFYUI_REF/FLUX3_REF pinning convention: the ref selects what gets fetched.
 #
@@ -17,7 +17,7 @@ if [ -f "$ROOT/.env" ]; then
   set +a
 fi
 REF="${STRATA_REF:-}"
-REF="${REF:-v0.2.32}"
+REF="${REF:-v0.2.33}"
 
 case "$REF" in
   latest|master) FEED="https://github.com/Niko1221/Strata/releases/latest/download" ;;
@@ -41,25 +41,30 @@ echo "strata: updating engine/components for this PC..."
 # A loaded model makes `strata update` exit 7 without changing the engine.
 # Continuing would install model files from the new feed against the old engine,
 # so stop here and ask the user to stop chat first.
-if "$BIN_DIR/strata" update --yes --feed "$FEED"; then
-  :
-else
-  rc=$?
-  case "$rc" in
-    7) echo "strata: engine update skipped while a model is loaded; stop chat and re-run" >&2
-       exit "$rc" ;;
-    8) echo "strata: engine updated, but a stopped model did not restart" >&2 ;;
-    *) exit "$rc" ;;
-  esac
-fi
+# Upstream releases update the Control in the first pass and the engines it
+# picks in the second (0.2.33 release notes); a third pass changes nothing.
+for _pass in 1 2; do
+  if "$BIN_DIR/strata" update --yes --feed "$FEED"; then
+    :
+  else
+    rc=$?
+    case "$rc" in
+      7) echo "strata: engine update skipped while a model is loaded; stop chat and re-run" >&2
+         exit "$rc" ;;
+      8) echo "strata: engine updated, but a stopped model did not restart" >&2 ;;
+      *) exit "$rc" ;;
+    esac
+  fi
+done
 # Informational only: `strata install` fetches the engine if none is usable yet.
 if ! "$BIN_DIR/strata" components engine; then
   echo "strata: no usable engine reported yet; setup will fetch one" >&2
 fi
 
 echo "strata: installing the chat model (Qwen4-35B-A3B UD-Q4_K_XL) into $ROOT/models/strata ..."
+CONTEXT="${STRATA_CONTEXT:-524288}"
 "$BIN_DIR/strata" install --family qwen4-35b-a3b --model UD-Q4_K_XL \
-  --data-dir "$ROOT/models/strata" --context 262144 --vision yes --yes --no-start \
+  --data-dir "$ROOT/models/strata" --context "$CONTEXT" --vision yes --yes --no-start \
   --feed "$FEED"
 
 # The install root can move with STRATA_INSTALL_DIR/XDG or an existing install;
@@ -80,10 +85,11 @@ for model in json.load(sys.stdin).get("models", []):
 # Keep the served name stable for LiteLLM/LibreChat and cap the parked
 # conversation cache (the engine otherwise sizes it from free RAM).
 CACHE_MIB="${STRATA_CONVERSATION_CACHE_MIB:-2048}"
-python3 - "$CONFIG" "$CACHE_MIB" <<'PYEOF'
+python3 - "$CONFIG" "$CACHE_MIB" "$CONTEXT" <<'PYEOF'
 import json, sys
 p = sys.argv[1]
 cache_mib = sys.argv[2]
+context = int(sys.argv[3])
 c = json.load(open(p))
 
 def replace_flag(args, flag, value):
@@ -99,10 +105,22 @@ def replace_flag(args, flag, value):
         out += [flag, value]
     return out
 
+def set_context(args):
+    args = replace_flag(args, "--max-context", str(context))
+    if context > 262144:
+        args = replace_flag(args, "--rope-scaling", "yarn")
+        args = replace_flag(args, "--rope-scale", f"{context / 262144:g}")
+    else:
+        args = replace_flag(args, "--rope-scaling", "")
+        args = replace_flag(args, "--rope-scale", "")
+    return args
+
 c["model_name"] = "qwen4-35b-a3b"
-c["args"] = replace_flag(c.get("args", []), "--conversation-cache-mib", cache_mib)
+c["args"] = replace_flag(set_context(c.get("args", [])), "--conversation-cache-mib", cache_mib)
 if "args_written" in c:
-    c["args_written"] = replace_flag(c["args_written"], "--conversation-cache-mib", cache_mib)
+    c["args_written"] = replace_flag(
+        set_context(c["args_written"]), "--conversation-cache-mib", cache_mib
+    )
 json.dump(c, open(p, "w"), indent=1)
 PYEOF
 
