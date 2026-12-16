@@ -24,8 +24,8 @@ loads its models lazily into `data/whisper-data`.
 Footprints are on-disk sizes. The chat model downloads ~36 GB (UD-Q4_K_XL
 GGUF shards + word table, `models/strata/`) and the install prepares roughly
 another ~27 GB (trunk view, pack and drafter runtime); it runs in ~43 GB
-including the capped conversation cache. The MTP draft layer is inside the
-model file. The rest of the stack is unchanged.
+including the capped conversation cache. The MTP draft layer is prepared
+alongside the model in `mtp-rt/`. The rest of the stack is unchanged.
 
 WhisperX downloads language-specific wav2vec2 alignment models into
 `data/whisper-data` on demand, so its cache grows with the languages you use
@@ -45,9 +45,9 @@ are not loaded by the current ComfyUI workflow.
 Designed and budgeted for the DGX Spark (GB10, 128 GB unified memory, `sm_121`).
 The chat model (Qwen4-35B-A3B UD-Q4_K_XL on Strata) is the memory anchor:
 ~43 GB resident including its model cache (with the parked conversation cache
-capped at 2048 MiB). The ship set is chat + utility + status + apps (~65 GB with
-headroom for image spikes); vision and audio are cold profiles started on
-demand. ComfyUI
+capped at 2048 MiB). The ship set is chat + utility + status + audio + apps
+(~80 GB in use, leaving room for cold vision and headroom); audio starts warm by
+default while vision is a cold profile started on demand. ComfyUI
 (FLUX.3 Image Klein NVFP4) is capped at 48 GB and measured roughly 15 GiB above
 baseline at 1 MP; ZONOS3-Mini TTS runs CPU-only (~1.85 GB RAM, no GPU memory),
 and the Nemotron 3 Diarization sidecar runs CPU-only (~0.5 GB RAM, no GPU

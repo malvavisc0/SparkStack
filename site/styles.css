@@ -452,21 +452,21 @@ html:not(.js) .needs-js,
   min-width: 0;
 }
 .mem--chat {
-  flex: 75 1 0;
+  flex: 55 1 0;
   background: linear-gradient(90deg, var(--glow), #9af2e3);
 }
 .mem--util {
-  flex: 20 1 0;
+  flex: 25 1 0;
   background: var(--glow-dim);
 }
 .mem--cold {
-  flex: 25 1 0;
+  flex: 20 1 0;
   background: repeating-linear-gradient(135deg, rgb(243 178 95 / 0.65) 0 2px, transparent 2px 6px);
   outline: 1px dashed rgb(243 178 95 / 0.55);
   outline-offset: -1px;
 }
 .mem--free {
-  flex: 8 1 0;
+  flex: 28 1 0;
   background: transparent;
   outline: 1px solid var(--line);
   outline-offset: -1px;
@@ -797,11 +797,11 @@ html:not(.js) .needs-js,
 }
 .key--util,
 .seg--util {
-  flex: 20 1 0;
+  flex: 25 1 0;
 }
 .key--cold,
 .seg--cold {
-  flex: 25 1 0;
+  flex: 20 1 0;
 }
 .key--free,
 .seg--free {

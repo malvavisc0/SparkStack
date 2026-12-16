@@ -12,7 +12,7 @@
 #   ./sparkstack.sh source           # OPTIONAL: clone llama.cpp into ./vendor for pinning
 #   ./sparkstack.sh build            # docker compose build
 #   ./sparkstack.sh server          # print the LAN IP + every endpoint, ready to paste
-#   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status; vision/audio are cold)
+#   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status + audio + apps; vision is cold)
 #   ./sparkstack.sh persist [--print] # install/enable start-on-boot for the ship set (--print: show the unit)
 #   ./sparkstack.sh down             # stop everything
 #   ./sparkstack.sh status           # docker compose ps
@@ -35,10 +35,9 @@ LLAMA_URL="https://github.com/ggml-org/llama.cpp"
 
 # Every profile that has buildable services (so `build` covers them all).
 BUILD_PROFILES=(vision utility tools audio apps)
-# Chat (Strata/Qwen4), utility, status and apps are the ship set. vision and
-# audio are cold profiles — start them on demand (`./sparkstack.sh up vision
-# audio`).
-DEFAULT_UP_PROFILES=(llm utility status apps)
+# Chat (Strata/Qwen4), utility, status, audio and apps are the ship set.
+# Vision is the cold profile — start it on demand (`./sparkstack.sh up vision`).
+DEFAULT_UP_PROFILES=(llm utility status audio apps)
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarn:\033[0m %s\n' "$*"; }
@@ -784,7 +783,7 @@ sparkstack_unit() { # user group home
   local user="$1" group="$2" home="$3"
   cat <<EOF
 [Unit]
-Description=SparkStack (chat + utility + status)
+Description=SparkStack (chat + utility + status + audio + apps)
 Wants=network-online.target docker.service
 After=network-online.target docker.service
 
@@ -832,7 +831,7 @@ cmd_persist() {
   sparkstack_unit "$user" "$group" "$home" | sudo tee "$unit" >/dev/null
   sudo systemctl daemon-reload
   sudo systemctl enable sparkstack.service
-  log "enabled: chat + utility + status will start on boot"
+  log "enabled: chat + utility + status + audio + apps will start on boot"
   log "start it now with: sudo systemctl start sparkstack.service"
 }
 

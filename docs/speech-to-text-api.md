@@ -139,7 +139,7 @@ chunk.
 ## Troubleshooting
 
 - `422` or a missing file error: send the audio in a field named `file`.
-- Connection refused: start the audio profile with `./sparkstack.sh up audio`.
+- Connection refused: audio ships by default; if it was stopped, run `./sparkstack.sh up audio`.
 - The first real request is slow: WhisperX loads the aligner on demand and the
   first diagnostic is in the logs. `./sparkstack.sh test` checks `/health` and
   the diarizer health, so send a short clip after a restart to warm the

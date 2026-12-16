@@ -11,7 +11,7 @@ that were already running.
 | `./sparkstack.sh install` | first-time setup: models, images, start, endpoint map |
 | `./sparkstack.sh install --persist` | first-time setup, then enable start-on-boot |
 | `./sparkstack.sh persist [--print]` | install/enable the start-on-boot systemd unit (`--print` shows it) |
-| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status) |
+| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status + audio + apps) |
 | `./sparkstack.sh down` | stop the stack |
 | `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
 | `./sparkstack.sh status` | what's running |
@@ -23,9 +23,10 @@ that were already running.
 
 ## Profiles
 
-The ship set is `llm` (Strata chat on the host), `utility` and `status`; `vision`
-and `audio` are cold profiles started on demand. The memory budget covers the
-ship set. A `tools` profile (on-demand, never in `up`/`down`) provides a
+The ship set is `llm` (Strata chat on the host), `utility`, `status`, `audio`
+(WhisperX, Nemotron diarization, ZONOS3 TTS) and `apps` (gateway, LibreChat,
+web search, RAG and code sandbox); `vision` is the cold profile started on
+demand. The memory budget covers the ship set. A `tools` profile (on-demand, never in `up`/`down`) provides a
 one-shot container with the HF CLI for manual downloads:
 
 ```bash
@@ -35,20 +36,21 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 `up` starts the ship set by default; pass profile names to start a subset:
 
 ```bash
-./sparkstack.sh up              # chat + utility + status (vision/audio are cold)
+./sparkstack.sh up              # chat + utility + status + audio + apps (vision is cold)
 ./sparkstack.sh up llm vision   # individual profiles
 ```
 
 ## Startup and caches
 
-- The first `up audio` is slow: WhisperX downloads its model, then later starts
-  are instant. ZONOS3-Mini TTS starts in seconds, runs on CPU (~1.85 GB RAM, no
-  GPU memory), and has no CUDA graph warmup.
+- The first `up` starts audio too: WhisperX downloads its model on first start,
+  then later starts are faster. ZONOS3-Mini TTS starts in seconds, runs on CPU
+  (~1.85 GB RAM, no GPU memory), and has no CUDA graph warmup.
 - The first `up llm` loads the Qwen4-35B-A3B model and its engine checks; later
   starts are much faster. The chat service is a host process (Strata profile
   `sparkstack`), not a container: `strata runtime status --profile sparkstack`
-  inspects it. It is installed from `models/strata/` as `qwen4-35b-a3b`
-  (`UD-Q4_K_XL`).
+  inspects it. It is installed from `models/strata/` as `qwen4-35b-a3b-ud-q4_k_xl`
+  (`UD-Q4_K_XL`); LiteLLM serves it under the aliases `qwen4-35b-a3b` and
+  `sparkstack-chat`.
 - Do not cold-boot two heavy services at once. Concurrent cold loads (for
   example the ComfyUI image service while the chat model loads) can wedge GB10's
   unified memory. Run `up`, then `test`, in that order.
@@ -77,9 +79,9 @@ Strata process does not. Install the boot unit once (or again, if it was missed)
 ```
 
 This writes `/etc/systemd/system/sparkstack.service`, runs `./sparkstack.sh up`
-as the stack owner on boot (chat + utility + status + apps), and enables it. It
-is idempotent; `./sparkstack.sh persist --print` shows the unit without
-installing it. Vision and audio stay cold and are not started automatically.
+as the stack owner on boot (chat + utility + status + audio + apps), and enables
+it. It is idempotent; `./sparkstack.sh persist --print` shows the unit without
+installing it. Vision stays cold and is not started automatically.
 
 The tuning settings are already persistent: `scripts/strata-install.sh` applies
 `STRATA_CONVERSATION_CACHE_MIB` to the Qwen4 run config on every install and
@@ -112,7 +114,7 @@ The log is written to `data/watchdog.log`.
   use `response_format` `mp3` (default), `wav` or `pcm`; see
   [text-to-speech-api.md](text-to-speech-api.md).
 - **A status card is red** — the service is down, or its profile is not started
-  (expected for `vision`/`audio` unless you started them).
+  (expected for `vision` unless you started it; audio ships in the default set).
 - **First request is slow on every service** — lazy initialization (CUDA graphs,
   JIT kernels, model load) is paid once. `./sparkstack.sh test` absorbs those so
   real traffic starts warm.

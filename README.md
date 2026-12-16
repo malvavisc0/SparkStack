@@ -39,15 +39,15 @@ image generation and routing inside agent loops.
 context configured via YaRN (1M capable), MTP speculative decoding and tool calling —
 fast prefill and responsive decode on the Spark. Decisions, embeddings and
 reranking run on llama.cpp; images run FLUX.3 Image Klein NVFP4/BF16 on
-ComfyUI. Chat, utility, status and apps fit in the Spark's 128 GB unified
-memory with ample headroom; vision and audio are cold profiles started on
-demand.
+ComfyUI. Chat, utility, status, audio and apps fit in the Spark's 128 GB
+unified memory with ample headroom; audio starts with the ship set, while
+vision is a cold profile started on demand.
 
 ## Install (on the Spark)
 
-Needs Docker + Compose v2, git and curl, plus ~250 GB free disk (~150 GB of
-models — the chat model alone is ~133 GB of sources and prepared pack — and the
-Docker images). `install` checks the tooling and installs `uv` if needed.
+Needs Docker + Compose v2, git and curl, plus ~250 GB free disk (~110 GB of
+models — the chat model alone is ~63 GB of GGUF sources and prepared pack — and
+the Docker images). `install` checks the tooling and installs `uv` if needed.
 
 1. Clone and configure:
 
@@ -73,8 +73,8 @@ Docker images). `install` checks the tooling and installs `uv` if needed.
 
 `install` downloads the models (chat via `scripts/strata-install.sh`, pinned by
 `STRATA_REF`; ~36 GB for the other services), builds the llama.cpp, ComfyUI and
-ZONOS3-Mini images, pulls the LiteLLM/LibreChat app images, starts everything and
-prints the endpoint map. Once it finishes, open `http://spark:9190`
+ZONOS3-Mini images, pulls the LiteLLM/LibreChat app images, starts the ship set
+including audio (vision stays cold) and prints the endpoint map. Once it finishes, open `http://spark:9190`
 — all cards green means healthy. Replace `spark` with the LAN address printed by
 `./sparkstack.sh server`. After the first `install` or `up`, run
 `./sparkstack.sh test`: it waits for each service to finish loading, then fires a
@@ -82,10 +82,10 @@ real request per endpoint and prints the evidence. The first request on every
 service pays lazy-init costs (CUDA graphs, JIT kernels); `test` absorbs those so
 real traffic starts warm.
 
-After install, chat, embeddings, decisions, status and logs are up together;
-images and speech are cold profiles (`./sparkstack.sh up vision audio`) started
-on demand and shed first under memory pressure. `up` starts the ship set by
-default; `down` stops everything.
+After install, chat, embeddings, decisions, speech (STT/TTS), status, gateway and
+apps are up together; images are the cold profile (`./sparkstack.sh up vision`)
+started on demand and shed first under memory pressure. `up` starts the ship set
+including audio by default; `down` stops everything.
 
 Docker containers restart with their policies, but the host Strata process does
 not. Enable start-on-boot once (or again after a missed setup) with:
@@ -144,7 +144,7 @@ FLUX models.
 
 | Command | What it does |
 |---|---|
-| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status + apps; `vision`/`audio` are cold) |
+| `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status + audio + apps; `vision` is cold) |
 | `./sparkstack.sh down` | stop the stack |
 | `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
 | `./sparkstack.sh update` | rebuild images, restart what was running |

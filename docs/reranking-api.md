@@ -16,9 +16,9 @@ A three-document request took about 30 ms on the Spark. The model uses Q8_0 weig
 ```
 
 ```text
- 1. 0.913154  The Labour Code requires 30 calendar days written notice.
- 2. 0.152765  Notice must be given in writing before termination.
- 3. 0.000070  Corporate tax rates for small enterprises.
+ 1. 0.902523  The Labour Code requires 30 calendar days written notice.
+ 2. 0.142120  Notice must be given in writing before termination.
+ 3. 0.000067  Corporate tax rates for small enterprises.
 256 tokens
 ```
 

@@ -20,7 +20,7 @@ backbone and the default `zac-keep2` decoder.
 ## Quick start
 
 ```bash
-./sparkstack.sh up audio          # WhisperX + TTS are the cold `audio` profile
+./sparkstack.sh up audio          # audio ships by default; run this if it is stopped
 
 ./scripts/tts_client.py "SparkStack is up." --out hello.wav
 ./scripts/tts_client.py "Guten Morgen." --voice liesel --out hallo.wav

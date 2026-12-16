@@ -82,8 +82,11 @@ for model in json.load(sys.stdin).get("models", []):
   exit 1
 }
 
-# Keep the served name stable for LiteLLM/LibreChat and cap the parked
-# conversation cache (the engine otherwise sizes it from free RAM).
+# Cap the parked conversation cache (the engine otherwise sizes it from free
+# RAM). Keep Strata's build-specific model_name: the bare family id is mapped
+# to the Compact .strata tier by Strata's build detection, which hides the
+# GGUF build and disables MTP/GGUF options at start. LiteLLM maps requests to
+# qwen4-35b-a3b and Strata accepts any model field.
 CACHE_MIB="${STRATA_CONVERSATION_CACHE_MIB:-2048}"
 python3 - "$CONFIG" "$CACHE_MIB" "$CONTEXT" <<'PYEOF'
 import json, sys
@@ -115,7 +118,6 @@ def set_context(args):
         args = replace_flag(args, "--rope-scale", "")
     return args
 
-c["model_name"] = "qwen4-35b-a3b"
 c["args"] = replace_flag(set_context(c.get("args", [])), "--conversation-cache-mib", cache_mib)
 if "args_written" in c:
     c["args_written"] = replace_flag(
