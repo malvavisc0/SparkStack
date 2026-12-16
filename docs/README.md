@@ -5,7 +5,9 @@ endpoint map. Each service guide below covers request shape, a Python client
 where it helps, measured timings and the defaults that work on the Spark.
 
 Examples use `spark` as the Spark's LAN hostname or IP. Replace it with your
-address; `./sparkstack.sh server` prints it.
+address; `./sparkstack.sh server` prints it. Example filenames such as
+`mug.png`, `museum.jpg` and `two_speakers.wav` are placeholders — supply your
+own local files.
 
 ## Service guides
 

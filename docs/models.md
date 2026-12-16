@@ -53,8 +53,8 @@ baseline at 1 MP; ZONOS3-Mini TTS runs CPU-only (~1.85 GB RAM, no GPU memory),
 and the Nemotron 3 Diarization sidecar runs CPU-only (~0.5 GB RAM, no GPU
 memory), so speech no longer competes with image generation for GPU memory. Keep
 headroom for 4 MP image passes and Whisper's lazy models — the watchdog
-described in [operations.md](operations.md) sheds vision, then audio, then the
-chat model — last — when available memory falls below 3 GiB.
+described in [operations.md](operations.md) sheds vision first, then audio, and
+stops the chat model last when available memory falls below 3 GiB.
 
 ## Storage layout
 
@@ -67,8 +67,9 @@ evidence, the Prometheus token file, the watchdog log and the GPU textfile; it
 is also git-ignored. `config/` holds the dashboards, TTS voice aliases,
 ComfyUI model paths and workflow, prompt templates, Prometheus and Grafana
 configuration and is committed. `.env` holds your tokens and the build/model
-pins (`STRATA_REF`, `COMFYUI_REF`, `FLUX3_REF`, `FLUX3_MODEL_VARIANT`,
-`ZONOS3_REF`, `NEMOTRON_DIARIZATION_REF`) and is git-ignored.
+pins (`STRATA_REF`, `LLAMA_REF`, `COMFYUI_REF`, `FLUX3_REF`,
+`FLUX3_MODEL_VARIANT`, `ZONOS3_REF`, `NEMOTRON_DIARIZATION_REF`) and is
+git-ignored.
 
 ## Download groups
 
@@ -95,8 +96,6 @@ paths. Re-running a group only fetches what is absent or changed.
   still returned 403 on Dec 16, 2026, so the default is now the ungated
   Nemotron 3 Diarization sidecar. Set `DIARIZATION_BACKEND=pyannote` plus
   `DIARIZATION_MODEL=pyannote/speaker-diarization-community-1` after approval.
-  Qwen4 chat now uses YaRN scaling for the configured 512K context (trained
-  length 256K).
 - **Qwen3-Reranker-4B Q4_K_M**: A/B on 18 SMB queries tied the 0.6B on NDCG/MRR
   while being ~1.6× slower and ~1.8 GB larger; kept as opt-in via
   `RERANK_MODEL_FILE`.

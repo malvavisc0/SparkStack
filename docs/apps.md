@@ -10,7 +10,7 @@ The `apps` profile runs the authenticated front door and team UI:
 | `librechat-db` | internal | MongoDB 7 for LibreChat users/conversations/files |
 | `searxng` | internal | Self-hosted metasearch for LibreChat web search |
 | `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs |
-| `meilisearch` | internal | Meilisearch 1.60 for full-text conversation/message search (indexed from MongoDB on startup) |
+| `meilisearch` | internal | Meilisearch 1.60.1 for full-text conversation/message search (indexed from MongoDB on startup) |
 | `code-interpreter` | internal | Sandboxed Python 3.12/bash execution (numpy, pandas, matplotlib, openpyxl, jq) with artifact upload/download |
 | `vectordb` | internal | pgvector Postgres for LibreChat RAG embeddings |
 | `rag_api` | internal | LibreChat RAG API (chunk/embed/query via `embeddinggemma-2`) with EmbeddingGemma task prefixes |
@@ -149,7 +149,8 @@ own local accounts; they never see a gateway key.
 ### What LibreChat can use now
 
 - **Chat:** the SparkStack custom endpoint talks to `sparkstack-chat` through
-  LiteLLM, with reasoning max by default unless `chat_template_kwargs` disables it.
+  LiteLLM, with Qwen4's default `high` thinking effort unless
+  `chat_template_kwargs` changes or disables it.
   LibreChat's custom endpoint `tokenConfig` and both model presets set
   `maxContextTokens: 524288`; without that override LibreChat falls back to its
   built-in 32K context budget even though Strata is configured for 512K.
@@ -281,7 +282,7 @@ yourself if you want the Tavily research provider.
 - **Code execution is unauthorized or fails** — verify `./sparkstack.sh logs
   code-interpreter` and `./sparkstack.sh test`. LibreChat needs
   `LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000` and the internal `code`
-  Docker network. Only Python and bash are installed (unsupported languages
+  Docker network. Only Python, bash and jq are installed (unsupported languages
   return a stderr message); scripts have no internet access and writes outside
   `/mnt/data`/`/tmp` are blocked by the read-only sandbox. The old
   "Code execution is not authorized" error came from the default hosted Code

@@ -109,11 +109,12 @@ maps aliases and defaults the language from the voice.
 
 The HTTP adapter defaults to streaming MP3 so OpenAI clients and LibreChat can
 start playback immediately; request `wav` or `pcm` explicitly for raw formats.
-ZIP and the VoiceDesign-era `speed`/`instruct` fields are not supported. Use
-`language` for phrase pacing and native `/v2/generate` controls for finer
-steering. LibreChat's Speech tab calls this adapter directly (bypassing LiteLLM
-because the gateway buffers speech responses) with aliases `imogen`, `rupert`,
-`liesel`, `wolfgang`, `ximena`, `rodrigo`.
+ZIP and the VoiceDesign-era `speed`/`instruct` fields are not supported; the
+adapter ignores those two fields (use `language` for phrase pacing and native
+`/v2/generate` controls for finer steering), and an unsupported
+`response_format` returns HTTP 400. LibreChat's Speech tab calls this adapter
+directly (bypassing LiteLLM because the gateway buffers speech responses) with
+aliases `imogen`, `rupert`, `liesel`, `wolfgang`, `ximena`, `rodrigo`.
 
 For `response_format=mp3` (the default), the adapter opens ZONOS3's native
 `/v2/generate` stream, converts float32 PCM frames to 16-bit PCM and feeds a
@@ -178,8 +179,9 @@ Measured with the default configuration on the GB10 (December 2026):
 
 - **`unknown voice '…'`** — use `./scripts/tts_client.py --list-voices`; aliases
   are in `config/tts/voices.json` and native ids come from `GET /v2/speakers`.
-- **422 / validation error** — an unsupported field (for example `speed`,
-  `instruct`, or ZIP format) was sent; use `mp3`, `wav` or `pcm`.
+- **400 validation error** — `response_format` was not `mp3`, `wav` or `pcm`.
+  VoiceDesign-era `speed`/`instruct` fields are ignored by the adapter, not
+  applied; use the native `/v2/generate` controls for steering.
 - **Empty or missing audio** — check `http://spark:9192/health` and logs with
   `./sparkstack.sh logs tts-api` / `./sparkstack.sh logs tts-zonos3`.
 - **Silent/raw bytes in another client** — old clients that sent no

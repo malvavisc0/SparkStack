@@ -1,7 +1,8 @@
 # Security
 
 SparkStack is designed for a trusted private network. Treat every port in the
-919x block as a LAN-only service and do not port-forward it to the internet.
+919x block and `:9200` as LAN-only services and do not port-forward them to the
+internet.
 
 - **Chat (`:9193`)** requires `LITELLM_MASTER_KEY` from `.env` as a bearer token
   (Strata `--api-key`, enforced on the chat and `/metrics` endpoints) and
@@ -14,8 +15,8 @@ SparkStack is designed for a trusted private network. Treat every port in the
   (`/v1/systemone`) and native image jobs. Model allow-lists apply to model
   routes; in this open-source setup any valid gateway key can use pass-through
   routes. LibreChat enforces its own user sessions. Both run on plain HTTP on the
-  LAN (TLS is not configured yet). The direct 919x service ports
-  remain open to anyone who can reach the host, so the gateway does not isolate
+  LAN (TLS is not configured yet). The direct 919x/9200 service and dashboard
+  ports remain open to anyone who can reach the host, so the gateway does not isolate
   them until you firewall the direct ports.
 - **LibreChat helper services are internal.** TTS streams directly from
   `tts-api:8000` (bypassing LiteLLM so audio is not buffered); RAG, SearXNG,
@@ -44,5 +45,5 @@ SparkStack is designed for a trusted private network. Treat every port in the
 
 The safe deployment is a private LAN, a firewall, or a VPN. If you need remote
 access, put the Spark behind a VPN or an authenticating reverse proxy rather than
-opening the 919x ports directly. TLS for the gateway/UI is a planned add-on;
+opening the 919x/9200 ports directly. TLS for the gateway/UI is a planned add-on;
 until then do not expose `:4000` or `:3080` beyond the trusted LAN.

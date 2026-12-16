@@ -91,7 +91,7 @@ stopping chat, or apply it directly with `strata profile set`.
 
 ## Watchdog
 
-On unified memory an overrun does not error, it freezes the machine. The chat
+On unified memory an overrun does not error; it freezes the machine. The chat
 model is the memory anchor (~43–48 GB resident); if available memory drops below
 3 GiB the watchdog sheds `vision` first, then `audio`, and stops the chat model
 last — the small services (utility, status) are left alone.
@@ -110,9 +110,9 @@ The log is written to `data/watchdog.log`.
 
 - **TTS is unreachable or returns 503** — the container is still starting; check
   `curl http://localhost:9192/v2/health` and the status card.
-- **TTS returns 422** — remove VoiceDesign-era fields (`speed`, `instruct`);
-  use `response_format` `mp3` (default), `wav` or `pcm`; see
-  [text-to-speech-api.md](text-to-speech-api.md).
+- **TTS returns 400** — `response_format` must be `mp3` (default), `wav` or
+  `pcm`; VoiceDesign-era `speed`/`instruct` fields are ignored by the adapter;
+  see [text-to-speech-api.md](text-to-speech-api.md).
 - **A status card is red** — the service is down, or its profile is not started
   (expected for `vision` unless you started it; audio ships in the default set).
 - **First request is slow on every service** — lazy initialization (CUDA graphs,
@@ -157,9 +157,12 @@ a fast smoke-eval for SMB-relevant quality, not a substitute for a domain eval:
   above a distractor; raw vs prefixed cosine gaps are reported side by side;
 - reranker: the expected top document must rank first;
 - TTS: WAV header must be 44.1 kHz mono 16-bit with at least 0.4 s of audio;
-- image: a 512×512 NVFP4 PNG generation;
-- gateway: unauthenticated `/v1/models` returns 401, master-key request lists
-  models; LibreChat `/api/config` responds with registration enabled.
+- image: a 512×512 NVFP4 PNG generation (skip with `--skip-image`, for example
+  while the vision profile is cold);
+- gateway: unauthenticated routes return 401; the master key lists the six
+  model routes and reaches the decisions, STT, TTS speakers, native image job
+  and rerank pass-through checks;
+- LibreChat: `/api/config` responds with registration enabled.
 
 The cases live in `config/evals/golden.json`. Add your own prompts/documents
 there and run the eval before and after model or runtime changes. A non-zero
@@ -172,11 +175,11 @@ exit means at least one check failed.
 BACKUP_KEEP=14 ./sparkstack.sh backup /path/to/backups
 ```
 
-The archive contains `config/`, `docker-compose.yaml`, `.env` (mode 600 in the
-archive), LibreChat uploads/images/data, `pg_dump` archives of the LiteLLM and
-RAG vector databases, and a `mongodump` archive of LibreChat when those
-**service names** are running. The Meilisearch conversation index is not
-archived; LibreChat re-syncs conversations and messages from MongoDB on
+The archive contains `config/`, `docker-compose.yaml`, `env` (the `.env` copy,
+mode 600 in the archive), LibreChat uploads/images/data, `pg_dump` archives of
+the LiteLLM and RAG vector databases, and a `mongodump` archive of LibreChat
+when those **service names** are running. The Meilisearch conversation index is
+not archived; LibreChat re-syncs conversations and messages from MongoDB on
 startup, so the index rebuilds after a restore. Model weights and
 `data/whisper-data` are intentionally excluded — they are large and
 reproducible. Archives are chmod 600 because they contain secrets; store them
@@ -185,12 +188,15 @@ encrypted/off-box if you copy them.
 Restore basics:
 
 ```bash
+mkdir -p /tmp/restore
 tar -xzf sparkstack-backup-YYYYMMDD-HHMMSS.tar.gz -C /tmp/restore
 cp -a /tmp/restore/config/. config/
+cp -a /tmp/restore/docker-compose.yaml .
 cp -a /tmp/restore/env .env
 cp -a /tmp/restore/state/librechat/uploads/. data/librechat/uploads/
-# Postgres: docker compose -p sparkstack exec -T litellm-db psql -U litellm -d litellm < /tmp/restore/state/litellm.sql
-# Mongo:    docker compose -p sparkstack exec -T librechat-db mongorestore --archive --db=LibreChat < /tmp/restore/state/librechat-mongo.archive
+# LiteLLM: docker compose -p sparkstack exec -T litellm-db psql -U litellm -d litellm < /tmp/restore/state/litellm.sql
+# RAG:     docker compose -p sparkstack --profile apps exec -T vectordb psql -U raguser -d ragdb < /tmp/restore/state/rag.sql
+# Mongo:   docker compose -p sparkstack exec -T librechat-db mongorestore --archive --db=LibreChat < /tmp/restore/state/librechat-mongo.archive
 ```
 
 ## Alerts

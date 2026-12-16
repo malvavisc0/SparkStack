@@ -141,9 +141,10 @@ chunk.
 - `422` or a missing file error: send the audio in a field named `file`.
 - Connection refused: audio ships by default; if it was stopped, run `./sparkstack.sh up audio`.
 - The first real request is slow: WhisperX loads the aligner on demand and the
-  first diagnostic is in the logs. `./sparkstack.sh test` checks `/health` and
-  the diarizer health, so send a short clip after a restart to warm the
-  transcription path. `./sparkstack.sh eval` exercises the core services, and
+  diarizer warms up on first use; this is expected. `./sparkstack.sh test`
+  checks `/health` and the diarizer health, so send a short clip after a restart
+  to warm the transcription path. `./sparkstack.sh eval` checks gateway
+  reachability for STT but does not transcribe audio;
   `scripts/transcribe_client.py` is the quickest manual clip check.
 - Speaker labels are missing: check `diarization_backend` in the response and
   look for `Nemotron diarization failed` / `Diarization unavailable` in the

@@ -69,11 +69,11 @@ Prometheus keeps 30 days in the `prometheus_data` Docker volume. Grafana state l
 
 ## Troubleshooting
 
-- A target is down: the matching profile is not running. `./sparkstack.sh up` starts the full stack.
+- A target is down: the matching profile is not running. `./sparkstack.sh up` starts the ship set; start `vision` separately when needed.
 - GPU panels are empty: check `docker logs sparkstack-gpu-exporter-1` and `cat data/node-exporter/textfile/gpu.prom`.
 - GPU sample age keeps growing: the exporter container is unhealthy. Restart it with `docker compose --profile status restart gpu-exporter`.
 - Grafana shows no dashboard: check the container logs and the provisioning paths under `config/grafana`.
 - Prometheus restarts with a permission error: use the named volumes in Compose, not a host bind mount for `/prometheus`.
-- Host memory looks full: this is shared with the GPU. Compare `node_memory_MemAvailable_bytes` with the README's idle budget.
+- Host memory looks full: this is shared with the GPU. Compare `node_memory_MemAvailable_bytes` with the ship-set budget in [models.md](models.md).
 
 Metrics are for a trusted LAN. Prometheus has no authentication and Grafana allows anonymous viewing.

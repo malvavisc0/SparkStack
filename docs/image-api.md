@@ -145,13 +145,13 @@ curl -s http://spark:9196/sdcpp/v1/img_gen \
 The service returns a job with an id, a status and a poll URL:
 
 ```json
-{"id": "job_6ad37833_00000000", "status": "queued", "poll_url": "/sdcpp/v1/jobs/job_6ad37833_00000000"}
+{"id": "job_6ad37833_00000000", "status": "queued", "poll_url": "/sdcpp/v1/job?id=job_6ad37833_00000000"}
 ```
 
 Poll the URL until `status` is `completed` or `failed`:
 
 ```bash
-curl -s http://spark:9196/sdcpp/v1/jobs/job_6ad37833_00000000
+curl -s 'http://spark:9196/sdcpp/v1/job?id=job_6ad37833_00000000'
 ```
 
 A completed job stores the image at `result.images[0].b64_json`. The `error`

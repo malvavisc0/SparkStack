@@ -105,9 +105,10 @@ instantly.
 The `sparkstack` profile serves Strata with `parallel=2` by default
 (`STRATA_PARALLEL` in `.env`, applied by `scripts/strata-install.sh`). At 512K
 context Strata allocates about 5.98 GiB of KV session memory per slot, so 2
-slots take 11.96 GiB (at 256K it was 3.03 GiB/slot, 6.05 GiB total). On four
-simultaneous short requests with the full stack resident at 512K/`parallel=2`,
-all four finished in 4.41 s wall time with 13.8 GiB available at minimum. At
+slots take 11.96 GiB (at 256K it was 3.03 GiB/slot, 6.05 GiB total). In an
+earlier measurement with the full stack resident at 512K/`parallel=2`, four
+simultaneous short requests all finished in 4.41 s wall time with 13.8 GiB
+available at minimum. At
 256K, `parallel=2` took 5.86 s at 18.0 GiB available, while `parallel=4` took
 4.70 s at 10.8 GiB available. `parallel=2` keeps two conversations truly
 concurrent; raising `parallel=4` at 512K would need ~23.9 GiB of slot sessions
@@ -117,7 +118,7 @@ Raise it for chat-heavy use with
 `strata profile set sparkstack parallel=4`, then restart chat
 (`strata runtime stop --profile sparkstack && ./sparkstack.sh up llm`), or set
 `STRATA_PARALLEL=4` before re-running the installer. Use `parallel=1` when image
-or audio work needs the extra ~3 GiB.
+or audio work needs the extra ~6 GiB.
 
 The 2 GiB parked-conversation cache was verified with two multi-turn tests:
 after a 14K-token first turn, the follow-up took ~0.22 s with 14,309 cached

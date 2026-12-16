@@ -15,7 +15,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$BACKUP_DIR" "$STAGE/config" "$STAGE/state" "$STAGE/state/librechat"
 
 cp -a "$ROOT/config/." "$STAGE/config/"
-cp -a "$ROOT/docker-compose.yaml" "$STAGE/config/"
+cp -a "$ROOT/docker-compose.yaml" "$STAGE/docker-compose.yaml"
 if [ -f "$ROOT/.env" ]; then
   cp -a "$ROOT/.env" "$STAGE/env"
   chmod 600 "$STAGE/env"
