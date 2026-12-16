@@ -166,8 +166,8 @@ own local accounts; they never see a gateway key.
   internal service.
   The model picker has two config presets: **SparkStack Research** (default)
   and **SparkStack Chat**. Both presets pre-enable file search, code execution,
-  memory, ask-user-question, background execution and artifacts, and include
-  conversation starters. The research preset is configured in
+  memory, ask-user-question, background execution and artifacts; SparkStack
+  Chat also carries four conversation starters. The research preset is configured in
   `config/librechat/librechat.yaml` with `webSearch: true` and a `promptPrefix`
   that requires fact-checking, inline citations, human-readable prose and no
   unvisited URLs. Web search uses the local `searxng` instance plus

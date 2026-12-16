@@ -180,9 +180,10 @@ covered in the [README](../README.md).
   7–12 s clip (about 5–8× real time) and handled English, German, Spanish,
   digits, dates and emails accurately. It is not wired into the default
   `/transcribe` service yet because word timestamps require the separate
-  Qwen3-ForcedAligner-0.6B model and speaker labels still need pyannote; a
-  dedicated container/wrapper and a quality comparison against WhisperX are the
-  next step. Whisper large-v3 remains the multilingual (99-language) default.
+  Qwen3-ForcedAligner-0.6B model; speaker labels are provided by the default
+  Nemotron 3 Diarization sidecar. A dedicated container/wrapper and a quality
+  comparison against WhisperX are the next step. Whisper large-v3 remains the
+  multilingual (99-language) default.
 - **Whisper large-v3-turbo** (809M) is a smaller same-family fallback (99
   languages, 809 RTFx vs 471 on H200 leaderboards, slightly higher WER 8.75% vs
   8.24%); not adopted because the quality-first SMB stack keeps large-v3.

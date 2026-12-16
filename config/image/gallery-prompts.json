@@ -1,0 +1,61 @@
+{
+  "model": "FLUX.3 Image Klein BF16",
+  "settings": {
+    "quality": "bf16",
+    "prompt_expansion": false,
+    "steps": "workflow default"
+  },
+  "images": {
+    "feel": {
+      "file": "docs/gallery/feel.jpg",
+      "width": 1024,
+      "height": 1024,
+      "seed": 411,
+      "site_webp": [
+        "site/assets/img/feel-480.webp",
+        "site/assets/img/feel-800.webp"
+      ],
+      "prompt": "Full-color indoor photograph, quiet evening reading nook. A tall multi-pane window fills the left half of the frame, its glass covered in thick rain droplets and long water trails, beyond it blurred blue-hour rooftops and dark trees with a few distant amber lights. On the right, a worn oak desk sits against the window with an open cream-paper notebook filled with fine lines of handwriting, a brass fountain pen resting in the gutter, a chipped stoneware mug with faint steam, and a curved brass desk lamp with a pleated warm-beige shade casting a pool of golden light. In the foreground, a thick oatmeal-gray chunky knit wool blanket lies crumpled across a wooden chair, its loops and folds sharply textured. The room sits in deep slate-blue shadows with warm tungsten highlights, cool rain light reflecting on the varnished desk. Shot straight-on at seated eye level with a 35mm lens, shallow depth of field focused on the desk and blanket edge, gentle film grain, natural colors, empty room."
+    },
+    "desire": {
+      "file": "docs/gallery/desire.jpg",
+      "width": 1024,
+      "height": 1024,
+      "seed": 927,
+      "site_webp": [
+        "site/assets/img/desire-480.webp",
+        "site/assets/img/desire-800.webp"
+      ],
+      "prompt": "Full-color indoor photograph, vast circular library atrium at night seen from the floor looking straight up. Towering curved walls of dark walnut bookshelves packed with thousands of old leather-bound books rise many tiers around the frame, their gilt spines catching faint light. A narrow black wrought-iron spiral staircase winds up the center-left through the shelves, its steps disappearing into shadow. At the very summit in the upper center, a single small arched window glows warm golden-orange, surrounded by a halo of light that spills down the uppermost shelves; a tiny high-backed reading chair rests on the top landing silhouetted against the glow. Cool blue moonlight falls through a glass cupola at the top edges, illuminating drifting dust motes and distant balconies with brass railings. Deep teal and umber shadows, rich wood grain, worn stone floor visible at the bottom edge. Low-angle wide shot with an 18mm lens, symmetrical upward perspective, crisp architectural detail, volumetric light shafts, empty library."
+    },
+    "fear": {
+      "file": "docs/gallery/fear.jpg",
+      "width": 1024,
+      "height": 1024,
+      "seed": 927,
+      "site_webp": [
+        "site/assets/img/fear-480.webp",
+        "site/assets/img/fear-800.webp"
+      ],
+      "prompt": "Full-color indoor photograph, immense cold archival hall at night, symmetrical one-point perspective down a central aisle. Floor-to-ceiling rows of empty pale steel library shelves line both walls and recede into pale mist, every shelf completely bare and clean. Across the smooth cold gray concrete floor, hundreds of dark clothbound books lie face-down in scattered heaps and long drifts, covers up with cream page edges splayed, the nearest books large and sharply detailed in the foreground. A single row of harsh fluorescent ceiling panels runs down the center, casting a sickly blue-green light and long hard shadows; the far end of the hall dissolves into fog around a dark doorway. Tiny dust particles hang in the air; a faint cold draft lifts loose paper scraps near the floor. Wide-angle 24mm lens at waist height, centered composition, hyper-detailed textures on concrete and book cloth, desaturated steel-blue palette with one dim amber glow at the distant door, eerie quiet, empty hall."
+    },
+    "enjoy": {
+      "file": "docs/gallery/enjoy.jpg",
+      "width": 1024,
+      "height": 1024,
+      "seed": 927,
+      "site_webp": [
+        "site/assets/img/enjoy-480.webp",
+        "site/assets/img/enjoy-800.webp"
+      ],
+      "prompt": "Full-color indoor photograph, sunlit craftsman's workshop in late golden afternoon. A scarred oak workbench fills the lower half of the frame, dusted with brass filings. On the left-center stands a half-built brass orrery: nested polished brass rings, a small central sun gear, thin arms and tiny ivory planets, some spokes unfinished with exposed clockwork gears and a small screwdriver resting beside it. To the right, a clear glass cup of amber tea sits on a cracked saucer, a delicate ribbon of white steam curling upward through a broad diagonal sunbeam. On the right foreground, a fluffy ginger cat sleeps curled on an open roll of cream technical drawings, chin tucked over its paws. The background is a softly blurred wall of wooden tool cabinets, hanging hand tools, jars of screws and a tall window at upper left, warm amber light and floating dust motes, deep soft brown shadows. Low 45-degree camera angle at bench height, 50mm lens, shallow depth of field with the orrery and cat crisp, rich brass reflections and warm honey-gold color, empty workshop."
+    },
+    "banner": {
+      "file": "docs/sparkstack-banner.jpg",
+      "width": 1536,
+      "height": 640,
+      "seed": 411,
+      "prompt": "Full-color studio product photograph composed for a wide panoramic frame, one compact matte-black cube-shaped AI supercomputer sitting on the left third of a dark walnut workbench in a moody studio. The front glass panel glows from within: layered emerald-teal circuit boards, copper heat pipes and a bright cyan optical core shine through smoked glass, casting teal light across the brushed metal edges. Hovering above and to the right of the cube, translucent holographic light projections bloom in the dark air across the right two-thirds of the frame: a soft human profile silhouette drawn in teal light, a small luminous mountain landscape, a delicate audio waveform and thin floating points of light connected by fine lines. A warm amber desk lamp far off-frame right rim-lights the cube's metal edge and creates a soft orange glow behind it; the background fades into deep teal-black haze with faint geometric grid lines. A blurred leather notebook and brass pen sit in the far-left foreground. Low three-quarter hero angle, 85mm lens, shallow depth of field, dark reflective tabletop, crisp product detail, high contrast, teal and amber accents, empty dark studio."
+    }
+  }
+}

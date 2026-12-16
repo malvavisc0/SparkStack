@@ -1,6 +1,6 @@
 # SparkStack
 
-![SparkStack — a compact 128 GB AI supercomputer projecting vision, image and audio capabilities](docs/sparkstack-banner.jpg)
+![SparkStack — a matte-black AI supercomputer glowing teal on a dark desk, projecting vision, image and audio holograms under an amber lamp](docs/sparkstack-banner.jpg)
 
 **Ship intelligence in a 128 GB box — for fun and profit.** A complete private AI
 server for the **NVIDIA DGX Spark**. The Spark is the server; everything else on

@@ -44,11 +44,6 @@ modelSpecs:
       askUserQuestion: true
       runInBackground: true
       artifacts: true
-      conversation_starters:
-        - "Research this topic with sources"
-        - "Fact-check these claims"
-        - "Analyze this CSV or dataset"
-        - "Summarize these uploaded documents"
       preset:
         endpoint: "SparkStack"
         model: "sparkstack-chat"

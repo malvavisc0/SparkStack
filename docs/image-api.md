@@ -39,17 +39,18 @@ because the GPU kernels are not bit-exact, so compare images visually.
 
 ## Gallery
 
-Four renders at 1024×1024 with prompt expansion off so each caption was sent
-exactly as written.
+Four renders at 1024×1024 made with FLUX.3 Image Klein BF16 and prompt expansion
+off from detailed scene prompts. The full prompts and seeds are recorded in
+`config/image/gallery-prompts.json`, along with the README banner prompt.
 
 <table>
   <tr>
-    <td><img src="gallery/feel.jpg" alt="A rain-streaked window over a desk with a lamp, open notebook and blanket" width="420"><br><em>feel — rain on the window, a working lamp, a blanket left on the chair.</em></td>
-    <td><img src="gallery/desire.jpg" alt="A tall library at night with a lit window high above a spiral staircase" width="420"><br><em>desire — a lit window at the top of an old library, reachable only by the stairs.</em></td>
+    <td><img src="gallery/feel.jpg" alt="Rain-streaked window beside a warm brass lamp, an open notebook, a steaming mug and a chunky knit blanket on a wooden chair" width="420"><br><em>feel — rain-streaked window, a warm lamp, an open notebook and a heavy knit blanket.</em></td>
+    <td><img src="gallery/desire.jpg" alt="A circular library at night with tiers of dark bookshelves, a spiral staircase and a glowing arched window at the top" width="420"><br><em>desire — a lit window at the top of a circular old library, reached only by the spiral stairs.</em></td>
   </tr>
   <tr>
-    <td><img src="gallery/fear.jpg" alt="A cold room of empty white shelves with books scattered face-down on the floor" width="420"><br><em>fear — empty shelves in a cold room, every book face-down on the floor.</em></td>
-    <td><img src="gallery/enjoy.jpg" alt="A sunlit workshop with a brass orrery, tea and a sleeping ginger cat" width="420"><br><em>enjoy — a brass orrery half-built in afternoon sun, tea still warm, cat asleep.</em></td>
+    <td><img src="gallery/fear.jpg" alt="A long cold hall lined with empty steel shelves and books scattered face-down across the concrete floor" width="420"><br><em>fear — empty steel shelves in a cold hall, every book face-down on the floor.</em></td>
+    <td><img src="gallery/enjoy.jpg" alt="A brass orrery and steaming tea beside a sleeping ginger cat on drawings in a sunlit workshop" width="420"><br><em>enjoy — a brass orrery half-built in afternoon sun, steaming tea, a ginger cat asleep on the drawings.</em></td>
   </tr>
 </table>
 
