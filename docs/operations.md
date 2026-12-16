@@ -13,7 +13,7 @@ that were already running.
 | `./sparkstack.sh persist [--print]` | install/enable the start-on-boot systemd unit (`--print` shows it) |
 | `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status + audio + apps) |
 | `./sparkstack.sh down` | stop the stack |
-| `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
+| `./sparkstack.sh test` | wait for loads, fire a real request per running endpoint, print the evidence (cold profiles are skipped) |
 | `./sparkstack.sh status` | what's running |
 | `./sparkstack.sh server` | print the LAN address and endpoint map for your clients |
 | `./sparkstack.sh logs <service>` | follow one service's logs |

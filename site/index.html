@@ -87,8 +87,8 @@
                 </div>
                 <ul class="deck__key" role="list">
                   <li><span class="key-dot key-dot--chat" aria-hidden="true"></span>chat + vision 55</li>
-                  <li><span class="key-dot key-dot--util" aria-hidden="true"></span>utility + audio 25</li>
-                  <li><span class="key-dot key-dot--cold" aria-hidden="true"></span>vision 20</li>
+                  <li><span class="key-dot key-dot--util" aria-hidden="true"></span>other ship 25</li>
+                  <li><span class="key-dot key-dot--cold" aria-hidden="true"></span>vision cold 20</li>
                   <li><span class="key-dot key-dot--free" aria-hidden="true"></span>headroom 28</li>
                 </ul>
               </div>
@@ -183,7 +183,7 @@
             <p class="use__text">Speaker-labelled transcripts and narration in 27 voices, ready locally with the default stack.</p>
           </li>
         </ul>
-        <p class="uses__note"><span class="uses__metric">42–52 tok/s</span> single stream on the Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">evidence in the docs <span aria-hidden="true">→</span></a></p>
+        <p class="uses__note"><span class="uses__metric">≈ 70 tok/s</span> single stream on the Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">evidence in the docs <span aria-hidden="true">→</span></a></p>
       </div>
     </section>
 
@@ -377,7 +377,7 @@
             <p class="card__meta"><span class="card__no">:3080</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
             <h3 class="card__title">Web chat</h3>
             <p class="card__route">LibreChat · browser · chat + code + RAG + voice + web research</p>
-            <p class="card__fact">Local accounts, a default SparkStack Research preset with 512K context, fact-checked web search over self-hosted SearXNG + page reader (or Tavily via env), sandboxed Python/bash code execution with data libraries and artifacts, file-search RAG over prefixed embeddings + reranker, full-text conversation search, memories, artifacts, temporary chats, microphone STT and long-form streaming TTS, plus image agents using Flux. No TLS in this profile.</p>
+            <p class="card__fact">Local accounts, a default SparkStack Research preset with 512K context, fact-checked web search over self-hosted SearXNG + page reader (or Tavily via env), sandboxed Python/bash code execution with data libraries and artifacts, file-search RAG over prefixed embeddings + reranker, full-text conversation search, memories, artifacts, temporary chats, microphone STT and long-form streaming TTS, plus image agents using Flux.</p>
             <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/apps.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: LibreChat</span></a>
           </li>
           <li class="card">
@@ -597,7 +597,7 @@ cp .env.example .env</code></pre>
               <pre tabindex="0"><code id="cmd-test">./sparkstack.sh test</code></pre>
               <button class="copy needs-js" type="button" data-copy="cmd-test">Copy</button>
             </div>
-            <p class="step__text">Waits for each service to finish loading, sends real requests to chat, decisions, embeddings, reranker, image and TTS, executes sample code in the sandbox, checks gateway auth, LibreChat, search, scraper, RAG and conversation search, then prints the evidence.</p>
+            <p class="step__text">Waits for each service to finish loading, sends real requests to chat, decisions, embeddings, reranker and TTS, executes sample code in the sandbox, checks gateway auth, LibreChat, search, scraper, RAG and conversation search, and runs the image check when vision is started. Then prints the evidence.</p>
 
             <figure class="status">
               <figcaption class="status__bar">http://spark:9190</figcaption>
@@ -639,7 +639,7 @@ cp .env.example .env</code></pre>
           </li>
           <li class="fact">
             <h3>It comes back after a reboot.</h3>
-            <p><code>./sparkstack.sh persist</code> installs a systemd unit that starts the ship set (chat, utility, status and apps) on boot.</p>
+            <p><code>./sparkstack.sh persist</code> installs a systemd unit that starts the ship set (chat, utility, status, audio and apps) on boot.</p>
           </li>
           <li class="fact">
             <h3>It shows its work.</h3>
@@ -654,7 +654,7 @@ cp .env.example .env</code></pre>
         <div class="fine">
           <h3 class="fine__title">Fine print</h3>
           <ul class="fine__list" role="list">
-            <li><strong>Trusted LAN only.</strong> One shared <code>LITELLM_MASTER_KEY</code> protects chat, the LiteLLM gateway (:4000) and Prometheus scraping; LibreChat (:3080) has local user accounts and reaches chat, STT and RAG through the gateway, plus internal search, TTS, Meilisearch and an isolated no-internet code sandbox. The direct 919x services remain reachable on the LAN, TLS is not configured by request, and the log viewer can control Docker. Never port-forward the 919x/4000/3080 ports — use a VPN or firewall. <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security notes</a></li>
+            <li><strong>Trusted LAN only.</strong> One shared <code>LITELLM_MASTER_KEY</code> protects chat, the LiteLLM gateway (:4000) and Prometheus scraping; LibreChat (:3080) has local user accounts and reaches chat, STT and RAG through the gateway, plus internal search, TTS, Meilisearch and an isolated no-internet code sandbox. The direct 919x services remain reachable on the LAN, and the log viewer can control Docker. Never port-forward the 919x/9200/4000/3080 ports — use a VPN or firewall. <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security notes</a></li>
             <li><strong>One machine.</strong> Designed and budgeted for the DGX Spark: GB10, 128&nbsp;GB of unified memory.</li>
             <li><strong>Gated models.</strong> FLUX.3 Image Klein ComfyUI needs its terms accepted with the Hugging Face account behind your token. Nemotron 3 Diarization is ungated; optional pyannote fallback models are gated (community-1 separately).</li>
             <li><strong>Mixed licenses.</strong> SparkStack is MIT. Each model keeps its own license; the full table is in the <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/models.md">models guide</a>.</li>

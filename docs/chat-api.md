@@ -80,7 +80,7 @@ tokens for reasoning work. If a response ends with `length` and no content,
 raise the budget or pass `--no-thinking`.
 
 Measured on the Spark with Strata, Qwen4-35B-A3B `UD-Q4_K_XL`, full stack
-resident (thinking off for the prefill rows):
+resident, MTP drafting on (thinking off for the prefill rows):
 
 | Request | Time | Output |
 |---|---|---|
@@ -88,8 +88,13 @@ resident (thinking off for the prefill rows):
 | Prefill, 18.5K-token prompt | 6.70 s | ~2,760 tokens/s |
 | Prefill, 37K-token prompt | 13.34 s | ~2,770 tokens/s |
 | Repeat 18.5K prompt | 0.06 s | prefix cache hit |
-| 200-token answer (short prompt) | 3.84 s | ~52 tokens/s |
+| 200-token answer (short prompt) | 2.8–3.0 s | ~67–71 tokens/s (~74–79 decode) |
+| 400-token answer (short prompt) | 6.0 s | ~67–68 tokens/s |
 | Sanity: "17 * 23?" | <1 s | `391` |
+
+The 200-token wall times include short-prompt prefill and HTTP overhead; the
+engine's own decode log reports 73.7–78.8 tokens/s across four runs, with
+70.6 tokens/s over a 409-token answer.
 
 The parked conversation cache is capped at `STRATA_CONVERSATION_CACHE_MIB=2048`;
 repeated prompts still hit it and the engine's prefix cache returns them almost

@@ -14,7 +14,7 @@ SparkStack is designed for a trusted private network. Treat every port in the
   (`/v1/systemone`) and native image jobs. Model allow-lists apply to model
   routes; in this open-source setup any valid gateway key can use pass-through
   routes. LibreChat enforces its own user sessions. Both run on plain HTTP on the
-  LAN by request (TLS is not configured yet). The direct 919x service ports
+  LAN (TLS is not configured yet). The direct 919x service ports
   remain open to anyone who can reach the host, so the gateway does not isolate
   them until you firewall the direct ports.
 - **LibreChat helper services are internal.** TTS streams directly from

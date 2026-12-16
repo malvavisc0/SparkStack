@@ -78,9 +78,10 @@ including audio (vision stays cold) and prints the endpoint map. Once it finishe
 — all cards green means healthy. Replace `spark` with the LAN address printed by
 `./sparkstack.sh server`. After the first `install` or `up`, run
 `./sparkstack.sh test`: it waits for each service to finish loading, then fires a
-real request per endpoint and prints the evidence. The first request on every
-service pays lazy-init costs (CUDA graphs, JIT kernels); `test` absorbs those so
-real traffic starts warm.
+real request per running endpoint and prints the evidence (cold profiles such as
+`vision` are skipped until started). The first request on every service pays
+lazy-init costs (CUDA graphs, JIT kernels); `test` absorbs those so real traffic
+starts warm.
 
 After install, chat, embeddings, decisions, speech (STT/TTS), status, gateway and
 apps are up together; images are the cold profile (`./sparkstack.sh up vision`)
@@ -146,7 +147,7 @@ FLUX models.
 |---|---|
 | `./sparkstack.sh up [profiles]` | start services (default: chat + utility + status + audio + apps; `vision` is cold) |
 | `./sparkstack.sh down` | stop the stack |
-| `./sparkstack.sh test` | wait for loads, fire a real request per endpoint, print the evidence |
+| `./sparkstack.sh test` | wait for loads, fire a real request per running endpoint, print the evidence (cold profiles are skipped) |
 | `./sparkstack.sh update` | rebuild images, restart what was running |
 | `./sparkstack.sh logs <service>` | follow one service's logs |
 | `./sparkstack.sh server` | print the LAN address and endpoint map |
@@ -165,9 +166,9 @@ and decisions (via `/v1/systemone`); LibreChat (`:3080`) has local user
 accounts. `LITELLM_MASTER_KEY` is now the single shared key for gateway admin,
 Strata chat, Prometheus and LibreChat; `LLM_API_KEY` was removed. Virtual keys
 (`/key/generate`) remain available for per-app least privilege. The direct 919x services are still reachable on
-the LAN without authentication, TLS is not configured by request, Dozzle can
-control Docker and Grafana allows anonymous viewing — keep 919x/4000/3080 on a
-trusted LAN and do not port-forward them. See [security.md](docs/security.md)
+the LAN without authentication, TLS is not configured yet, Dozzle can
+control Docker and Grafana allows anonymous viewing — keep 919x/9200/4000/3080
+on a trusted LAN and do not port-forward them. See [security.md](docs/security.md)
 and [apps.md](docs/apps.md).
 
 ## Documentation
