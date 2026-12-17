@@ -16,7 +16,7 @@ server.registerTool(
   {
     title: 'Fetch URL',
     description:
-      'Open a specific http(s) URL with the local page reader and return its title, final URL and extracted markdown content. Use this to read a page the user linked or to inspect a specific page found in search results. The bash/code sandbox has no network; use this tool instead.',
+      'Open a specific http(s) URL with the local page reader and return its title, final URL and extracted markdown content. Use this to read a page the user linked or to inspect a specific page found in search results. Handles both HTML pages and PDF documents (including arXiv paper URLs). The bash/code sandbox has no network; use this tool instead.',
     inputSchema: {
       url: z.string().describe('Full http(s) URL to open'),
     },

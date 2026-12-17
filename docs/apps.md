@@ -9,7 +9,7 @@ The `apps` profile runs the authenticated front door and team UI:
 | `librechat` | `3080` | LibreChat team chat UI backed by the LiteLLM gateway |
 | `librechat-db` | internal | MongoDB 7 for LibreChat users/conversations/files |
 | `searxng` | internal | Self-hosted metasearch for LibreChat web search |
-| `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs |
+| `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs (HTML and PDF, up to 20 MB) |
 | `meilisearch` | internal | Meilisearch 1.60.1 for full-text conversation/message search (indexed from MongoDB on startup) |
 | `code-interpreter` | internal | Sandboxed Python 3.12/bash execution (numpy, pandas, matplotlib, openpyxl, jq) with artifact upload/download |
 | `vectordb` | internal | pgvector Postgres for LibreChat RAG embeddings |
@@ -286,7 +286,9 @@ provider.
   the stale `web_search` `pluginauths` rows if needed). With Tavily, confirm
   `TAVILY_API_KEY` is set and both selection vars equal `tavily`, then restart
   LibreChat. For a direct URL, the Research preset's `fetch_url` MCP tool
-  calls the local page reader; the code sandbox is intentionally offline. A
+  calls the local page reader (HTML pages and PDFs — arXiv paper URLs work
+  directly; scanned/image-only PDFs report no extractable text); the code
+  sandbox is intentionally offline. A
   research answer must cite only URLs the search/fetch tools actually opened.
 - **Conversation search is disabled or empty** — verify `meilisearch` is
   healthy (`./sparkstack.sh test`), `SEARCH=true` and `MEILI_HOST` /

@@ -1,5 +1,6 @@
 import hmac
 import html
+import io
 import ipaddress
 import os
 import re
@@ -10,11 +11,21 @@ import httpx
 import trafilatura
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
+from pypdf import PdfReader
 
 MAX_BYTES = 4 * 1024 * 1024
+MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_REDIRECTS = 5
 USER_AGENT = "Mozilla/5.0 (compatible; SparkStackResearch/1.0)"
 API_KEY = os.environ.get("SCRAPER_API_KEY", "")
+
+TEXT_CONTENT_TYPES = (
+    "text/html",
+    "application/xhtml+xml",
+    "text/plain",
+    "text/markdown",
+    "application/json",
+)
 
 app = FastAPI(title="SparkStack web scraper")
 
@@ -51,12 +62,13 @@ def _validate_url(url: str) -> None:
             raise ValueError("private or local addresses are blocked")
 
 
-async def _fetch(url: str, timeout: float) -> tuple[str, str, str]:
+async def _fetch(url: str, timeout: float) -> tuple[str, bytes, str]:
+    """Fetch a URL and return (content_type, raw bytes, final_url)."""
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": (
             "text/html,application/xhtml+xml,text/plain,text/markdown,"
-            "application/json;q=0.9,*/*;q=0.1"
+            "application/pdf,application/json;q=0.9,*/*;q=0.1"
         ),
     }
     current = url
@@ -80,13 +92,11 @@ async def _fetch(url: str, timeout: float) -> tuple[str, str, str]:
                     .strip()
                     .lower()
                 )
-                if content_type not in (
-                    "text/html",
-                    "application/xhtml+xml",
-                    "text/plain",
-                    "text/markdown",
-                    "application/json",
-                ):
+                if content_type == "application/pdf":
+                    limit = MAX_PDF_BYTES
+                elif content_type in TEXT_CONTENT_TYPES:
+                    limit = MAX_BYTES
+                else:
                     raise ValueError(
                         f"unsupported content type: {content_type or 'unknown'}"
                     )
@@ -94,24 +104,52 @@ async def _fetch(url: str, timeout: float) -> tuple[str, str, str]:
                 total = 0
                 async for chunk in response.aiter_bytes():
                     total += len(chunk)
-                    if total > MAX_BYTES:
+                    if total > limit:
                         raise ValueError("page exceeds size limit")
                     chunks.append(chunk)
-                raw = b"".join(chunks)
-                encoding = response.charset_encoding or "utf-8"
-                try:
-                    text = raw.decode(encoding, errors="replace")
-                except LookupError:
-                    text = raw.decode("utf-8", errors="replace")
-                return content_type, text, current
+                return content_type, b"".join(chunks), current
     raise ValueError("too many redirects")
 
 
-def _to_markdown(content_type: str, text: str) -> str:
+def _pdf_to_text(data: bytes) -> tuple[str, str]:
+    """Extract title and text from a PDF. Returns ("", "") when unreadable."""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = [page.extract_text() or "" for page in reader.pages]
+        text = "\n\n".join(pages).strip()
+        title = ""
+        if reader.metadata is not None:
+            metadata_title = str(reader.metadata.title or "").strip()
+            if metadata_title and metadata_title.lower() != "none":
+                title = metadata_title
+        return text, title
+    except Exception as error:
+        raise ValueError(f"PDF text extraction failed: {error}") from error
+
+
+def _to_markdown(content_type: str, raw: bytes) -> tuple[str, str]:
+    """Return (markdown, title) for the fetched content."""
+    if content_type == "application/pdf":
+        text, title = _pdf_to_text(raw)
+        if not text:
+            raise ValueError("PDF contains no extractable text (scanned image?)")
+        header = f"# {title}\n\n" if title else ""
+        note = "[extracted from PDF; page layout is not preserved]"
+        return f"{header}{text}\n\n{note}", title
+    encoding_probe = raw[:4096]
+    for encoding in ("utf-8", "latin-1"):
+        try:
+            encoding_probe.decode(encoding)
+            text = raw.decode(encoding, errors="replace")
+            break
+        except UnicodeDecodeError:
+            continue
+    else:  # pragma: no cover - latin-1 never fails
+        text = raw.decode("utf-8", errors="replace")
     if content_type == "application/json":
-        return f"```json\n{text}\n```"
+        return f"```json\n{text}\n```", ""
     if content_type in ("text/plain", "text/markdown"):
-        return text
+        return text, ""
     markdown = trafilatura.extract(
         text,
         output_format="markdown",
@@ -120,9 +158,9 @@ def _to_markdown(content_type: str, text: str) -> str:
         favor_recall=True,
     )
     if markdown:
-        return markdown
+        return markdown, ""
     fallback = re.sub(r"<[^>]+>", " ", text)
-    return re.sub(r"\s+", " ", html.unescape(fallback)).strip()
+    return re.sub(r"\s+", " ", html.unescape(fallback)).strip(), ""
 
 
 def _title(text: str) -> str:
@@ -141,10 +179,13 @@ async def scrape(request: Request, body: ScrapeRequest) -> dict:
     _check_auth(request)
     timeout_ms = min(max(body.timeout or 15000, 5000), 30000)
     try:
-        content_type, text, final_url = await _fetch(
+        content_type, raw, final_url = await _fetch(
             body.url.strip(), timeout_ms / 1000.0
         )
-        markdown = _to_markdown(content_type, text)
+        markdown, title = _to_markdown(content_type, raw)
+        if not title and content_type != "application/pdf":
+            html_text = raw.decode("utf-8", errors="replace")
+            title = _title(html_text)
         if not markdown.strip():
             raise ValueError("no readable content extracted")
         return {
@@ -152,7 +193,7 @@ async def scrape(request: Request, body: ScrapeRequest) -> dict:
             "data": {
                 "markdown": markdown,
                 "metadata": {
-                    "title": _title(text),
+                    "title": title,
                     "sourceURL": final_url,
                     "statusCode": 200,
                 },
