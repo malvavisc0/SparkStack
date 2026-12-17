@@ -37,9 +37,10 @@ internet.
   mount is cosmetic; it does not block API writes. Anyone who can reach Dozzle
   has the same power as root on this host.
 - **Prometheus (`:9199`)** has no authentication.
-- **Grafana (`:9200`)** allows anonymous viewing. Change the admin password
-  (`GRAFANA_ADMIN_PASSWORD` in `.env`) and restrict network access before
-  exposing it beyond the trusted LAN.
+- **Grafana (`:9200`)** allows anonymous viewing. The admin password is
+  `GRAFANA_ADMIN_PASSWORD` in `.env`, generated automatically with the other
+  stack secrets (applied on Grafana's first startup). Restrict network access
+  before exposing it beyond the trusted LAN.
 - **Gatus (`:9190`)** is a status dashboard with no authentication and no
   control actions.
 

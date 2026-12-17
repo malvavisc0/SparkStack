@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from client_support import image_part, request_json
+from client_support import image_part, request_json, save_text
 
 DEFAULT_API = os.environ.get("SPARKSTACK_EMBED_URL", "http://localhost:9195")
 
@@ -142,7 +142,7 @@ def main() -> None:
     )
 
     if args.out:
-        args.out.write_text(json.dumps(response, indent=2) + "\n")
+        save_text(args.out, json.dumps(response, indent=2) + "\n")
     if args.json:
         print(json.dumps(response, indent=2))
         return

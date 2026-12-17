@@ -63,6 +63,7 @@ defaults = {
     "SEARXNG_SECRET": "change-me",
     "WEB_SCRAPER_API_KEY": "change-me",
     "MEILI_MASTER_KEY": "change-me",
+    "GRAFANA_ADMIN_PASSWORD": "change-me",
 }
 generated = {
     "LITELLM_DB_PASSWORD": lambda: secrets.token_hex(16),
@@ -75,6 +76,7 @@ generated = {
     "SEARXNG_SECRET": lambda: secrets.token_hex(32),
     "WEB_SCRAPER_API_KEY": lambda: secrets.token_hex(24),
     "MEILI_MASTER_KEY": lambda: secrets.token_hex(32),
+    "GRAFANA_ADMIN_PASSWORD": lambda: secrets.token_hex(12),
 }
 lines = text.splitlines()
 found = {}
@@ -362,10 +364,13 @@ strata_running() {
 # keeps other host accounts from reading the bearer token.
 strata_write_token() {
   load_env
+  # Never truncate an existing token when the key is missing: a broken .env
+  # must not break the Prometheus scrape of an already-running Strata.
+  [ -n "${LITELLM_MASTER_KEY:-}" ] || return 0
   [ -d data/prometheus/strata_token ] && rm -rf data/prometheus/strata_token
   mkdir -p data/prometheus
   chmod 700 data/prometheus
-  printf '%s' "${LITELLM_MASTER_KEY:-}" > data/prometheus/strata_token
+  printf '%s' "${LITELLM_MASTER_KEY}" > data/prometheus/strata_token
   chmod 644 data/prometheus/strata_token
 }
 
@@ -486,13 +491,24 @@ up() {
   fi
 }
 
-# Every profile, so `down` actually stops everything (bare `docker compose
-# down` ignores services in non-default profiles).
-DOWN_PROFILES=(audio utility status llm vision tools apps)
+# Every compose profile, so `down` actually stops everything (bare `docker
+# compose down` ignores services in non-default profiles). `llm` is host
+# Strata, stopped separately by strata_down above.
+DOWN_PROFILES=(audio utility status vision tools apps)
 
 down() {
   ensure_docker
   strata_down
+  # Compose fail-fast vars (${VAR:?}) must not block an emergency stop when
+  # .env is missing or broken, so fall back to inert placeholders.
+  local var
+  for var in HF_TOKEN LITELLM_DB_PASSWORD LITELLM_MASTER_KEY RAG_DB_PASSWORD \
+             MEILI_MASTER_KEY SEARXNG_SECRET WEB_SCRAPER_API_KEY \
+             LIBRECHAT_JWT_SECRET LIBRECHAT_JWT_REFRESH_SECRET \
+             LIBRECHAT_CREDS_KEY LIBRECHAT_CREDS_IV GRAFANA_ADMIN_PASSWORD; do
+    # shellcheck disable=SC2288
+    export "$var=${!var:-sparkstack-down}"
+  done
   local args=(); for p in "${DOWN_PROFILES[@]}"; do args+=(--profile "$p"); done
   log "docker compose ${args[*]} down --remove-orphans"
   docker compose "${args[@]}" down --remove-orphans
@@ -507,6 +523,13 @@ logs()    { ensure_docker; [ $# -ge 1 ] || die "usage: ./sparkstack.sh logs <ser
 # up (start them with: ./sparkstack.sh up [profiles...]).
 TEST_FAILURES=0
 
+# The single list of testable services (check_<name> runs the probe).
+TEST_SERVICES=(
+  d1-decide embeddings reranker llm-strata image-flux3 whisper-x
+  nemotron-diarizer tts-api status prometheus grafana gpu-exporter
+  litellm librechat meilisearch code-interpreter rag-rerank searxng web-scraper
+)
+
 post_json() { # port path json -> prints response body
   local auth=()
   [ -n "${LITELLM_MASTER_KEY:-}" ] && auth=(-H "Authorization: Bearer ${LITELLM_MASTER_KEY}")
@@ -514,11 +537,11 @@ post_json() { # port path json -> prints response body
 }
 
 test_service() { # name  — runs one check; records failure
-  local name="$1"
-  case "$name" in
-    d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|nemotron-diarizer|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|meilisearch|code-interpreter|rag-rerank|searxng|web-scraper) ;;
-    *) die "unknown service '$name' (d1-decide|embeddings|reranker|llm-strata|image-flux3|whisper-x|nemotron-diarizer|tts-api|status|prometheus|grafana|gpu-exporter|litellm|librechat|meilisearch|code-interpreter|rag-rerank|searxng|web-scraper)" ;;
-  esac
+  local name="$1" known="" svc
+  for svc in "${TEST_SERVICES[@]}"; do
+    [ "$svc" = "$name" ] && known=1 && break
+  done
+  [ -n "$known" ] || die "unknown service '$name' (known: ${TEST_SERVICES[*]})"
   if [ "$name" = "llm-strata" ]; then
     if ! strata_running; then
       warn "llm-strata: not running — skipping (start it with: ./sparkstack.sh up llm)"
@@ -733,7 +756,7 @@ cmd_test() {
   ensure_env
   TEST_SKIPPED=0
   local svc
-  for svc in d1-decide embeddings reranker llm-strata image-flux3 whisper-x nemotron-diarizer tts-api status prometheus grafana gpu-exporter litellm librechat meilisearch code-interpreter rag-rerank searxng web-scraper; do
+  for svc in "${TEST_SERVICES[@]}"; do
     test_service "$svc" || true
   done
   if [ "$TEST_FAILURES" -gt 0 ]; then

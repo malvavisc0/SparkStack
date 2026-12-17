@@ -57,7 +57,28 @@ endpoints:
 
   - name: ZONOS3-Mini
     group: apis
+    url: "http://tts-zonos3:8000/v2/health"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: TTS adapter
+    group: apis
     url: "http://tts-api:8000/health"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: LiteLLM gateway
+    group: apps
+    url: "http://litellm:4000/health/liveliness"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: LibreChat
+    group: apps
+    url: "http://librechat:3080/api/config"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]

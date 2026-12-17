@@ -16,8 +16,7 @@ if [ -f "$ROOT/.env" ]; then
   . "$ROOT/.env"
   set +a
 fi
-REF="${STRATA_REF:-}"
-REF="${REF:-v0.2.33}"
+REF="${STRATA_REF:-v0.2.33}"
 
 case "$REF" in
   latest|master) FEED="https://github.com/Niko1221/Strata/releases/latest/download" ;;
@@ -27,9 +26,11 @@ esac
 echo "strata: pin ${REF} (feed: ${FEED})"
 export STRATA_FEED="$FEED"           # the terminal installer reads STRATA_FEED
 export STRATA_UPDATE_FEED="$FEED"    # `strata update` reads STRATA_UPDATE_FEED
-BIN_DIR="${STRATA_BIN_DIR:-$HOME/.local/bin}"
+# Discover/install the binary where every other stack script looks for it
+# (sparkstack.sh, strata-serve.sh and watchdog.sh honor the same STRATA_BIN).
+STRATA_BIN="${STRATA_BIN:-$HOME/.local/bin/strata}"
 
-if [ ! -x "$BIN_DIR/strata" ]; then
+if [ ! -x "$STRATA_BIN" ]; then
   echo "strata: installing terminal..."
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
@@ -44,7 +45,7 @@ echo "strata: updating engine/components for this PC..."
 # Upstream releases update the Control in the first pass and the engines it
 # picks in the second (0.2.33 release notes); a third pass changes nothing.
 for _pass in 1 2; do
-  if "$BIN_DIR/strata" update --yes --feed "$FEED"; then
+  if "$STRATA_BIN" update --yes --feed "$FEED"; then
     :
   else
     rc=$?
@@ -57,19 +58,19 @@ for _pass in 1 2; do
   fi
 done
 # Informational only: `strata install` fetches the engine if none is usable yet.
-if ! "$BIN_DIR/strata" components engine; then
+if ! "$STRATA_BIN" components engine; then
   echo "strata: no usable engine reported yet; setup will fetch one" >&2
 fi
 
 echo "strata: installing the chat model (Qwen4-35B-A3B UD-Q4_K_XL) into $ROOT/models/strata ..."
 CONTEXT="${STRATA_CONTEXT:-393216}"
-"$BIN_DIR/strata" install --family qwen4-35b-a3b --model UD-Q4_K_XL \
+"$STRATA_BIN" install --family qwen4-35b-a3b --model UD-Q4_K_XL \
   --data-dir "$ROOT/models/strata" --context "$CONTEXT" --vision yes --yes --no-start \
   --feed "$FEED"
 
 # The install root can move with STRATA_INSTALL_DIR/XDG or an existing install;
 # ask Strata where it actually wrote the Qwen4 run config.
-CONFIG=$("$BIN_DIR/strata" models list --output json 2>/dev/null | python3 -c '
+CONFIG=$("$STRATA_BIN" models list --output json 2>/dev/null | python3 -c '
 import json, sys
 for model in json.load(sys.stdin).get("models", []):
     path = model.get("source_config", "")
@@ -127,11 +128,11 @@ json.dump(c, open(p, "w"), indent=1)
 PYEOF
 
 echo "strata: ensuring serving profile 'sparkstack' (port 9193, all interfaces)..."
-if ! "$BIN_DIR/strata" profile list 2>/dev/null | grep -q '^sparkstack'; then
-  "$BIN_DIR/strata" profile create sparkstack --from-config "$CONFIG"
+if ! "$STRATA_BIN" profile list 2>/dev/null | grep -q '^sparkstack'; then
+  "$STRATA_BIN" profile create sparkstack --from-config "$CONFIG"
 fi
-"$BIN_DIR/strata" profile use-config sparkstack --from-config "$CONFIG" --quiet || true
-"$BIN_DIR/strata" profile set sparkstack port=9193 host=0.0.0.0 parallel="${STRATA_PARALLEL:-2}" --quiet || true
+"$STRATA_BIN" profile use-config sparkstack --from-config "$CONFIG" --quiet || true
+"$STRATA_BIN" profile set sparkstack port=9193 host=0.0.0.0 parallel="${STRATA_PARALLEL:-2}" --quiet || true
 
 # Prometheus scrapes /metrics with this bearer token (644: the container
 # reads it as user `nobody`). The private directory keeps other host accounts

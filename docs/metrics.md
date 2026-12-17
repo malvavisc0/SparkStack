@@ -11,7 +11,7 @@ The status profile runs Prometheus, Grafana, node-exporter and a small GPU colle
 | llama.cpp | internal `:8080/metrics` | Embedding and reranking throughput and queue |
 | GPU collector | textfile | GPU utilization, power, temperature and SM clock |
 
-Grafana has anonymous viewer access on the LAN. The admin user is `admin`; the password comes from `GRAFANA_ADMIN_PASSWORD` in `.env`, with `sparkstack` as the fallback. Change it before exposing the box beyond a trusted network.
+Grafana has anonymous viewer access on the LAN. The admin user is `admin`; the password comes from `GRAFANA_ADMIN_PASSWORD` in `.env` (generated automatically with the other stack secrets, applied on Grafana's first startup). Restrict network access before exposing the box beyond a trusted network.
 
 ## Quick start
 

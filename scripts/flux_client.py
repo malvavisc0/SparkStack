@@ -9,10 +9,11 @@ import struct
 import sys
 import time
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from client_support import fail, image_part, request_json
+from client_support import fail, image_part, request_json, save_bytes
 
 DEFAULT_API = os.environ.get("SPARKSTACK_IMAGE_URL", "http://localhost:9196")
 DEFAULT_CHAT_API = os.environ.get("SPARKSTACK_CHAT_URL", "http://localhost:9193")
@@ -44,40 +45,10 @@ def wait_for_job(
     fail(f"job {job.get('id', '?')} did not finish within {timeout:.0f}s")
 
 
-def image_size(path: Path) -> tuple[int, int] | None:
-    """Read the width and height from a PNG or JPEG file."""
-    with path.open("rb") as handle:
-        header = handle.read(26)
-        if header[:8] == b"\x89PNG\r\n\x1a\n":
-            return struct.unpack(">II", header[16:24])
-        if header[:2] != b"\xff\xd8":
-            return None
-        handle.seek(2)
-        while True:
-            byte = handle.read(1)
-            while byte and byte != b"\xff":
-                byte = handle.read(1)
-            marker = handle.read(1)
-            while marker == b"\xff":
-                marker = handle.read(1)
-            if not marker:
-                return None
-            code = marker[0]
-            if code in (0x01, 0xD8, 0xD9) or 0xD0 <= code <= 0xD7:
-                continue
-            length_bytes = handle.read(2)
-            if len(length_bytes) < 2:
-                return None
-            length = struct.unpack(">H", length_bytes)[0]
-            if length < 2:
-                return None
-            if 0xC0 <= code <= 0xCF and code not in (0xC4, 0xC8, 0xCC):
-                data = handle.read(5)
-                if len(data) < 5:
-                    return None
-                height, width = struct.unpack(">HH", data[1:5])
-                return width, height
-            handle.seek(length - 2, 1)
+def default_out(command: str) -> Path:
+    """Return a timestamped output path (milliseconds avoid same-second collisions)."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
+    return Path(f"flux-{command}-{stamp}.png")
 
 
 def png_size(data: bytes) -> tuple[int, int] | None:
@@ -87,10 +58,12 @@ def png_size(data: bytes) -> tuple[int, int] | None:
     return None
 
 
-def default_out(command: str) -> Path:
-    """Return a timestamped output path."""
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    return Path(f"flux-{command}-{stamp}.png")
+def read_image(path: Path) -> bytes:
+    """Read an image file with a clean error for unreadable paths."""
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        fail(f"cannot read {path}: {error}")
 
 
 def load_prompt(kind: str) -> str:
@@ -161,15 +134,15 @@ def sample_settings(args: argparse.Namespace) -> dict[str, Any]:
 def build_payload(
     args: argparse.Namespace,
     prompt: str,
-    width: int,
-    height: int,
+    width: int | None,
+    height: int | None,
 ) -> dict[str, Any]:
     """Build a native image request."""
-    payload: dict[str, Any] = {
-        "prompt": prompt,
-        "width": width,
-        "height": height,
-    }
+    payload: dict[str, Any] = {"prompt": prompt}
+    if width is not None:
+        payload["width"] = width
+    if height is not None:
+        payload["height"] = height
     # The native image API reads "seed" at the top level; inside sample_params it is
     # silently ignored, which makes runs non-repeatable even with --seed.
     if args.seed is not None:
@@ -207,7 +180,6 @@ def run_job(args: argparse.Namespace, payload: dict[str, Any]) -> None:
     if not images:
         fail(f"no image in response: {json.dumps(state)[:500]}")
     out = args.out or default_out(args.command)
-    out.parent.mkdir(parents=True, exist_ok=True)
     if len(images) == 1:
         outputs = [out]
     else:
@@ -218,7 +190,7 @@ def run_job(args: argparse.Namespace, payload: dict[str, Any]) -> None:
     for index, item in enumerate(images):
         data = base64.b64decode(item["b64_json"])
         target = outputs[index]
-        target.write_bytes(data)
+        save_bytes(target, data)
         size = png_size(data)
         details = f"{size[0]}x{size[1]}, " if size else ""
         print(f"saved {target} ({details}{elapsed:.1f}s)")
@@ -233,12 +205,11 @@ def cmd_generate(args: argparse.Namespace) -> None:
 def cmd_edit(args: argparse.Namespace) -> None:
     """Run an image-to-image job."""
     prompt = upsample_prompt(args, args.prompt, [args.images[0]])
-    size = image_size(args.images[0])
-    width = args.width or (size[0] if size else 1024)
-    height = args.height or (size[1] if size else 1024)
-    payload = build_payload(args, prompt, width, height)
+    # Without explicit --width/--height the service sizes the edit from the
+    # source image (EXIF-transposed), which beats client-side header sniffing.
+    payload = build_payload(args, prompt, args.width, args.height)
     encoded = [
-        base64.b64encode(path.read_bytes()).decode("ascii") for path in args.images
+        base64.b64encode(read_image(path)).decode("ascii") for path in args.images
     ]
     payload["init_image"] = encoded[0]
     # The init image must not also be a reference: FLUX.3 Klein is

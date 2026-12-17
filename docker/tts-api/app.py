@@ -131,33 +131,6 @@ async def resolve_voice(voice: str | None) -> tuple[str, str]:
     return requested, "en_us"
 
 
-async def to_mp3(wav_bytes: bytes) -> bytes:
-    process = await asyncio.create_subprocess_exec(
-        "ffmpeg",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "wav",
-        "-i",
-        "pipe:0",
-        "-codec:a",
-        "libmp3lame",
-        "-q:a",
-        "4",
-        "-f",
-        "mp3",
-        "pipe:1",
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    stdout, stderr = await process.communicate(wav_bytes)
-    if process.returncode != 0:
-        raise HTTPException(500, f"mp3 encoding failed: {stderr.decode()[:400]}")
-    return stdout
-
-
 def split_text(text: str, limit: int = CHUNK_CHARS) -> list[str]:
     limit = max(1, limit)
     compact = " ".join(text.split())
@@ -399,6 +372,20 @@ async def proxy_v2(path: str, request: Request) -> Response:
     )
 
 
+def forwarded_fields(body: dict[str, Any]) -> dict[str, Any]:
+    """Sampling, seed and speaker-embedding controls to pass to the backend."""
+    fields: dict[str, Any] = {}
+    if body.get("seed") is not None:
+        fields["seed"] = body["seed"]
+    for field in FORWARDED_SPEECH_FIELDS:
+        if body.get(field) is not None:
+            fields[field] = body[field]
+    for field, value in body.items():
+        if field.startswith("speaker_embedding_") and value is not None:
+            fields[field] = value
+    return fields
+
+
 @app.post("/v1/audio/speech")
 async def speech(body: dict[str, Any]) -> Response:
     text = body.get("input")
@@ -410,30 +397,15 @@ async def speech(body: dict[str, Any]) -> Response:
     speaker_id, default_language = await resolve_voice(body.get("voice"))
     language = normalize_language(body.get("language"), default_language)
     backend_format = "pcm" if requested_format == "pcm" else "wav"
+    fields = forwarded_fields(body)
     payload = {
         "model": "zonos3",
         "input": text,
         "voice": speaker_id,
         "language": language,
         "response_format": backend_format,
+        **fields,
     }
-    if body.get("seed") is not None:
-        payload["seed"] = body["seed"]
-    for field in FORWARDED_SPEECH_FIELDS:
-        if body.get(field) is not None:
-            payload[field] = body[field]
-    for field, value in body.items():
-        if field.startswith("speaker_embedding_") and value is not None:
-            payload[field] = value
-    fields: dict[str, Any] = {}
-    if body.get("seed") is not None:
-        fields["seed"] = body["seed"]
-    for field in FORWARDED_SPEECH_FIELDS:
-        if body.get(field) is not None:
-            fields[field] = body[field]
-    for field, value in body.items():
-        if field.startswith("speaker_embedding_") and value is not None:
-            fields[field] = value
     if requested_format == "mp3":
         return await stream_mp3(text, speaker_id, language, fields)
     chunks = split_text(text)

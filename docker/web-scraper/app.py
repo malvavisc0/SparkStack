@@ -1,3 +1,4 @@
+import hmac
 import html
 import ipaddress
 import os
@@ -26,7 +27,8 @@ class ScrapeRequest(BaseModel):
 def _check_auth(request: Request) -> None:
     if not API_KEY:
         return
-    if request.headers.get("authorization", "") != f"Bearer {API_KEY}":
+    provided = request.headers.get("authorization", "")
+    if not hmac.compare_digest(provided, f"Bearer {API_KEY}"):
         raise HTTPException(status_code=401, detail="unauthorized")
 
 

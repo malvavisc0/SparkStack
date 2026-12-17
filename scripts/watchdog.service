@@ -8,6 +8,9 @@ Type=oneshot
 # Point SPARKSTACK_DIR at the absolute path of this repo. Override it in
 # /etc/default/sparkstack, e.g.:
 #   SPARKSTACK_DIR=/home/you/Projects/SparkStack
+# (the default below only fits a checkout at /opt/sparkstack; the pre-check
+# makes a missing/overridden path fail loudly in systemctl status).
 Environment=SPARKSTACK_DIR=/opt/sparkstack
 EnvironmentFile=-/etc/default/sparkstack
+ExecStartPre=/usr/bin/test -d "${SPARKSTACK_DIR}"
 ExecStart=/bin/bash ${SPARKSTACK_DIR}/scripts/watchdog.sh

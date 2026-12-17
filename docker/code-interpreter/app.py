@@ -271,6 +271,7 @@ async def upload_file(
     version: Annotated[str | None, Form()] = None,
 ) -> dict[str, Any]:
     del kind, id, version
+    _prune_uploads()
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "file exceeds upload size limit")
@@ -301,6 +302,7 @@ async def upload_batch(
     read_only: Annotated[str | None, Form()] = None,
 ) -> dict[str, Any]:
     del kind, id, version, read_only
+    _prune_uploads()
     session_id = uuid.uuid4().hex
     stored: dict[str, dict[str, Any]] = {}
     responses: list[dict[str, Any]] = []

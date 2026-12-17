@@ -31,6 +31,22 @@ def send_request(
         raise SystemExit(f"HTTP {error.code} from {url}\n{detail[:1000]}") from error
     except urllib.error.URLError as error:
         raise SystemExit(f"cannot reach {url}: {error.reason}") from error
+    except TimeoutError as error:
+        raise SystemExit(f"request to {url} timed out") from error
+
+
+def save_bytes(path: Path, data: bytes) -> None:
+    """Write bytes to a path, creating parent directories."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    except OSError as error:
+        raise SystemExit(f"cannot write {path}: {error}") from error
+
+
+def save_text(path: Path, text: str) -> None:
+    """Write text to a path, creating parent directories."""
+    save_bytes(path, text.encode("utf-8"))
 
 
 def auth_headers(api_key: str | None = None) -> dict[str, str]:

@@ -228,10 +228,11 @@ LibreChat data persists in `data/librechat/`, its MongoDB in
 App secrets (`LITELLM_DB_PASSWORD`, `RAG_DB_PASSWORD`, `LITELLM_MASTER_KEY`,
 `LIBRECHAT_JWT_SECRET`, `LIBRECHAT_JWT_REFRESH_SECRET`, `LIBRECHAT_CREDS_KEY`,
 `LIBRECHAT_CREDS_IV`, `SEARXNG_SECRET`, `WEB_SCRAPER_API_KEY`,
-`MEILI_MASTER_KEY`) are generated automatically into `.env` when stack commands
-load missing or placeholder values. Set `LIBRECHAT_URL=http://<spark-ip>:3080`
-if links in LibreChat should use the LAN address. Add optional `TAVILY_API_KEY`
-yourself if you want the Tavily research provider.
+`MEILI_MASTER_KEY`, `GRAFANA_ADMIN_PASSWORD`) are generated automatically into
+`.env` when stack commands load missing or placeholder values. Set
+`LIBRECHAT_URL=http://<spark-ip>:3080` if links in LibreChat should use the LAN
+address. Add optional `TAVILY_API_KEY` yourself if you want the Tavily research
+provider.
 
 ## Coverage and limits
 

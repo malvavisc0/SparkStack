@@ -7,10 +7,11 @@ import os
 import struct
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from client_support import fail, request_bytes, request_json
+from client_support import fail, request_bytes, request_json, save_bytes
 
 DEFAULT_API = os.environ.get("SPARKSTACK_TTS_URL", "http://localhost:9192")
 DEFAULT_VOICE = os.environ.get("SPARKSTACK_TTS_VOICE", "imogen")
@@ -152,8 +153,8 @@ def wav_info(data: bytes) -> tuple[int, int, int, float] | None:
 
 
 def default_out(response_format: str) -> Path:
-    """Return a timestamped output path."""
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    """Return a timestamped output path (milliseconds avoid same-second collisions)."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     return Path(f"speech-{stamp}.{response_format}")
 
 
@@ -196,7 +197,7 @@ def resolve_voice(
     """Resolve an alias or speaker id to (speaker, default language, label)."""
     speakers = fetch_speakers(base, timeout, api_key=api_key)
     voices = load_voices()
-    by_id = {speaker.get("id"): speaker for speaker in speakers}
+    by_id = {str(speaker.get("id")): speaker for speaker in speakers}
     if voice in voices:
         spec = voices[voice]
         match = next(
@@ -241,7 +242,7 @@ def print_voices(
     for alias in sorted(voices):
         spec = voices[alias]
         speaker = by_name.get(spec.get("speaker"))
-        speaker_id = speaker.get("id") if speaker else "(not loaded)"
+        speaker_id = str(speaker.get("id")) if speaker else "(not loaded)"
         print(
             f"{alias:10}  {spec.get('language', ''):8}  {speaker_id:25}  "
             f"{spec.get('label', alias)}"
@@ -313,7 +314,7 @@ def main() -> None:
     payload: dict[str, Any] = {
         "model": "zonos3",
         "input": text,
-        "voice": speaker["id"],
+        "voice": str(speaker["id"]),
         "language": language,
         "response_format": args.response_format,
     }
@@ -332,7 +333,7 @@ def main() -> None:
     elapsed = time.monotonic() - started
 
     info = wav_info(data) if args.response_format == "wav" else None
-    if args.response_format == "wav" and (not info or info[3] <= 0):
+    if (args.response_format == "wav" and (not info or info[3] <= 0)) or not data:
         fail(
             "the service returned empty audio; check the voice and --language "
             "(use --list-voices for the available voices)"
@@ -341,7 +342,7 @@ def main() -> None:
     out = args.out or default_out(args.response_format)
     if not out.suffix:
         out = out.with_suffix("." + args.response_format)
-    out.write_bytes(data)
+    save_bytes(out, data)
 
     details = [f"{len(data)} bytes", f"{elapsed:.2f}s render", label]
     if info:

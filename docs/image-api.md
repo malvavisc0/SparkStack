@@ -328,9 +328,9 @@ the full flag list.
 
 All three accept `--api`, `--chat-api`, `--upsample-model`, `--no-expand`,
 `--show-prompt`, `--timeout`, `--seed`, `--steps`, `--sampler`, `--scheduler`,
-`--quality nvfp4|bf16`, `--n` and `--out`. `edit` uses the first image's
-dimensions unless you pass `--width` and `--height`. `--n > 1` saves numbered
-outputs.
+`--quality nvfp4|bf16`, `--n` and `--out`. `edit` renders at the first image's
+dimensions (derived by the service, EXIF-rotation aware) unless you pass
+`--width` and `--height`. `--n > 1` saves numbered outputs.
 
 The service definition lives in `docker-compose.yaml`. Stack setup and
 monitoring are covered in the [README](../README.md).

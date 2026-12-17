@@ -1,5 +1,7 @@
-# Keep build contexts tiny: every compose build uses `context: .`, and none of
-# the Dockerfiles COPY anything from the repo except docker/whisperx/app/.
+# Keep build contexts tiny: every compose build uses `context: .`, and the
+# Dockerfiles only COPY files from docker/ (whisperx, comfyui, tts, rag,
+# scraper, sandbox). Never add `docker` to this list — it would break the
+# service image builds.
 models
 data
 vendor

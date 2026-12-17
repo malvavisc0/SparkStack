@@ -81,8 +81,6 @@ def main() -> None:
         print(f"{rank:2d}. {score:.6f}  {text[:110]}")
     usage: dict[str, Any] = response.get("usage") or {}
     tokens = usage.get("total_tokens")
-    if tokens is None:
-        tokens = (response.get("meta") or {}).get("billed_units", {}).get("total_tokens")
     print(f"{tokens if tokens is not None else '?'} tokens")
 
 

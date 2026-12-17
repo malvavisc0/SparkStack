@@ -664,6 +664,7 @@ def _comfy_execute(graph: dict[str, Any], timeout: float) -> list[bytes]:
 def _write_input_image(
     data: bytes, prefix: str, tmp_files: list[str]
 ) -> tuple[str, int, int]:
+    name = f"{prefix}_{uuid.uuid4().hex[:10]}.png"
     try:
         with Image.open(io.BytesIO(data)) as image:
             image = ImageOps.exif_transpose(image).convert("RGB")
@@ -673,10 +674,9 @@ def _write_input_image(
                     (MAX_HIRES_DIMENSION, MAX_HIRES_DIMENSION), Image.Resampling.LANCZOS
                 )
                 width, height = image.size
-            name = f"{prefix}_{uuid.uuid4().hex[:10]}.png"
             path = COMFY_INPUT_DIR / name
-            image.save(path, format="PNG")
             tmp_files.append(name)
+            image.save(path, format="PNG")
             return name, width, height
     except Exception as error:
         raise ImageRequestError(f"invalid image input: {error}") from error
@@ -685,8 +685,8 @@ def _write_input_image(
 def _write_input_png(data: bytes, prefix: str, tmp_files: list[str]) -> str:
     name = f"{prefix}_{uuid.uuid4().hex[:10]}.png"
     path = COMFY_INPUT_DIR / name
-    path.write_bytes(data)
     tmp_files.append(name)
+    path.write_bytes(data)
     return name
 
 

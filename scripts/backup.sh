@@ -6,7 +6,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 BACKUP_DIR="${1:-$ROOT/data/backups}"
+# Keep the newest N archives: at least 1 (the one just written), numeric only.
 KEEP="${BACKUP_KEEP:-7}"
+case "$KEEP" in ''|*[!0-9]*) KEEP=7 ;; esac
+[ "$KEEP" -ge 1 ] || KEEP=1
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 ARCHIVE="$BACKUP_DIR/sparkstack-backup-$STAMP.tar.gz"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/sparkstack-backup.XXXXXX")"

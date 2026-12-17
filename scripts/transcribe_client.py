@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from client_support import fail, request_multipart_json
+from client_support import fail, request_multipart_json, save_text
 
 DEFAULT_API = os.environ.get("SPARKSTACK_STT_URL", "http://localhost:9191")
 
@@ -118,7 +118,7 @@ def main() -> None:
     if result.get("status") not in (None, "success"):
         fail(json.dumps(result, indent=2))
     if args.out:
-        args.out.write_text(json.dumps(result, indent=2) + "\n")
+        save_text(args.out, json.dumps(result, indent=2) + "\n")
     if args.json:
         print(json.dumps(result, indent=2))
     else:
