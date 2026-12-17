@@ -421,8 +421,8 @@ services:
       FIRECRAWL_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
       FIRECRAWL_VERSION: v2
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
-      LIBRECHAT_WEB_SEARCH_PROVIDER: ${LIBRECHAT_WEB_SEARCH_PROVIDER:-}
-      LIBRECHAT_WEB_SEARCH_SCRAPER: ${LIBRECHAT_WEB_SEARCH_SCRAPER:-}
+      LIBRECHAT_WEB_SEARCH_PROVIDER: ${LIBRECHAT_WEB_SEARCH_PROVIDER:-searxng}
+      LIBRECHAT_WEB_SEARCH_SCRAPER: ${LIBRECHAT_WEB_SEARCH_SCRAPER:-firecrawl}
       LIBRECHAT_CODE_BASEURL: http://code-interpreter:8000
       SEARCH: "true"
       MEILI_HOST: http://meilisearch:7700
@@ -446,6 +446,7 @@ services:
       NO_INDEX: "true"
     volumes:
       - ./config/librechat/librechat.yaml:/app/librechat.yaml:ro
+      - ./config/librechat/web_fetch_mcp.mjs:/app/web_fetch_mcp.mjs:ro
       - ./data/librechat/uploads:/app/uploads
       - ./data/librechat/images:/app/client/public/images
       - ./data/librechat/logs:/app/logs

@@ -169,11 +169,18 @@ own local accounts; they never see a gateway key.
   and **SparkStack Chat**. Both presets pre-enable file search, code execution,
   memory, ask-user-question, background execution and artifacts; SparkStack
   Chat also carries four conversation starters. The research preset is configured in
-  `config/librechat/librechat.yaml` with `webSearch: true` and a `promptPrefix`
-  that requires fact-checking, inline citations, human-readable prose and no
-  unvisited URLs. Web search uses the local `searxng` instance plus
-  `web-scraper` by default, both internal to the `apps` network. To use Tavily
-  instead, set `TAVILY_API_KEY`, `LIBRECHAT_WEB_SEARCH_PROVIDER=tavily` and
+  `config/librechat/librechat.yaml` with `webSearch: true`, the local `webfetch`
+  MCP server (`fetch_url`) and a `promptPrefix` that requires fact-checking,
+  inline citations, human-readable prose and no unvisited URLs. The agent uses
+  `web_search` (SearXNG + `web-scraper`) to find sources and `fetch_url` to open
+  a specific URL directly (including links supplied by the user); the isolated
+  code sandbox has no internet and the prompt tells the agent not to use
+  `bash_tool` for web access. Web search uses the local `searxng` instance plus
+  `web-scraper` by default, both internal to the `apps` network; compose pins
+  `LIBRECHAT_WEB_SEARCH_PROVIDER=searxng` and
+  `LIBRECHAT_WEB_SEARCH_SCRAPER=firecrawl`, which take precedence over any
+  per-user provider saved in the UI. To use Tavily instead, set
+  `TAVILY_API_KEY`, `LIBRECHAT_WEB_SEARCH_PROVIDER=tavily` and
   `LIBRECHAT_WEB_SEARCH_SCRAPER=tavily` in `.env`, recreate/reload LibreChat,
   and the config's `webSearch` block resolves the provider from env. The local
   pair stays available as a fallback when the selection vars are omitted.
@@ -271,10 +278,15 @@ yourself if you want the Tavily research provider.
 - **LibreChat shows no model** — check `docker logs sparkstack-librechat-1`,
   LiteLLM health on `:4000`, and `registrationEnabled` in `/api/config`.
 - **Web search fails or returns no results** — check the logs for `searxng`
-  and `web-scraper`; both must be healthy in the `apps` profile. With Tavily,
-  confirm `TAVILY_API_KEY` is set and both `LIBRECHAT_WEB_SEARCH_PROVIDER` and
-  `LIBRECHAT_WEB_SEARCH_SCRAPER` equal `tavily`, then restart LibreChat. A
-  research answer must cite only URLs the search/scrape tools actually opened.
+  and `web-scraper`; both must be healthy in the `apps` profile. The local
+  provider is pinned by compose (`LIBRECHAT_WEB_SEARCH_PROVIDER=searxng` and
+  `LIBRECHAT_WEB_SEARCH_SCRAPER=firecrawl`); if a user previously saved a
+  different web-search provider in the UI, the env pin overrides it (delete
+  the stale `web_search` `pluginauths` rows if needed). With Tavily, confirm
+  `TAVILY_API_KEY` is set and both selection vars equal `tavily`, then restart
+  LibreChat. For a direct URL, the Research preset's `fetch_url` MCP tool
+  calls the local page reader; the code sandbox is intentionally offline. A
+  research answer must cite only URLs the search/fetch tools actually opened.
 - **Conversation search is disabled or empty** — verify `meilisearch` is
   healthy (`./sparkstack.sh test`), `SEARCH=true` and `MEILI_HOST` /
   `MEILI_MASTER_KEY` reach LibreChat, then restart LibreChat; it re-syncs the
