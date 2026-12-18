@@ -297,7 +297,7 @@
         "colorMode": "value",
         "graphMode": "none"
       },
-      "description": "Free unified memory. Below 3 GiB (red) the watchdog sheds the vision profile, then audio, and stops the chat model last. Keep it comfortably above 6 GiB."
+      "description": "Free unified memory. Below 10 GiB (red) the watchdog sheds the vision profile, then audio, and stops the chat model last. Keep it comfortably above 15 GiB: the host earlyoom SIGTERMs the chat engine at 5% (~6 GiB)."
     },
     {
       "id": 6,
@@ -465,7 +465,7 @@
         "placement": "bottom",
         "showLegend": true
       },
-      "description": "Used vs available unified memory (122 GB total). The dashed red line is the 3 GiB watchdog threshold on the available line: below it, vision/audio are shed automatically. Sudden jumps in used usually mean a long prompt, a big image, or a cold profile starting."
+      "description": "Used vs available unified memory (122 GB total). The dashed red line is the 10 GiB watchdog threshold on the available line: below it, vision/audio are shed automatically. Sudden jumps in used usually mean a long prompt, a big image, or a cold profile starting."
     },
     {
       "id": 8,

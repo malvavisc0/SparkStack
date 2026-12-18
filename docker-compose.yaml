@@ -82,9 +82,13 @@ services:
       - ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       - --trust-remote-code
       - --gpu-memory-utilization
-      - "0.55"
+      # 0.45 keeps ~23 GiB KV (~950K tokens, 1.8x full 512K requests) and
+      # leaves ~12 GiB of the unified pool for the rest of the stack. Higher
+      # values starve the box: host earlyoom SIGTERMs the engine when system
+      # available memory hits 5% (see docs/operations.md, watchdog threshold).
+      - "0.45"
       - --max-model-len
-      - "524288"
+      - "393216"
       - --max-num-seqs
       - "32"
       - --max-num-batched-tokens

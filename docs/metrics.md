@@ -28,7 +28,7 @@ Open <http://spark:9200> and choose the **SparkStack** dashboard. Prometheus is 
 
 The dashboard is one glance: a status strip (serving, decode/prefill tok/s,
 requests waiting, RAM available), then three trends — chat throughput, memory
-against the 3 GiB watchdog line, and GPU utilization. Deeper vLLM series
+against the 10 GiB watchdog line, and GPU utilization. Deeper vLLM series
 (`vllm:num_requests_running`, `vllm:kv_cache_usage_perc`,
 `vllm:prefix_cache_hits_total`, `vllm:spec_decode_num_accepted_tokens_total`)
 stay in Prometheus for ad hoc queries.

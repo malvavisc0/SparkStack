@@ -33,7 +33,10 @@ fi
 cd "$COMPOSE_DIR"
 . "$COMPOSE_DIR/scripts/compose-profiles.sh"
 
-THRESHOLD_MB="${SPARKSTACK_MIN_MB:-3072}"   # 3 GiB
+# 10 GiB: must sit ABOVE the host earlyoom kill line (5% of ~122 GiB ≈ 6.2 GiB),
+# which SIGTERMs the biggest process — the chat engine — otherwise the engine
+# dies mid-generation before this watchdog can shed anything gracefully.
+THRESHOLD_MB="${SPARKSTACK_MIN_MB:-10240}"   # 10 GiB
 LOG="$COMPOSE_DIR/data/watchdog.log"
 mkdir -p "$(dirname "$LOG")"
 

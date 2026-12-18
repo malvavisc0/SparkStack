@@ -59,15 +59,18 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 - Do not cold-boot two heavy services at once. Concurrent cold loads (for
   example the ComfyUI image service while the chat model loads) can wedge GB10's
   unified memory. Run `up`, then `test`, in that order.
-- AEON4 runs with `--gpu-memory-utilization 0.55` so the rest of the stack fits
-  alongside it: vLLM reserves ~66.9 GiB (29 GiB weights + ~33.5 GiB KV cache,
-  1.43M tokens, 2.73x full 512K requests). `--max-model-len` is `524288` and
+- AEON4 runs with `--gpu-memory-utilization 0.45` so the rest of the stack fits
+  alongside it: vLLM reserves ~54.7 GiB (30 GiB weights + ~23 GiB KV cache,
+  ≈880K tokens, ~2.2x full 384K requests). Do not raise it with the full stack
+  resident — when system available memory falls to 5% the host's earlyoom
+  SIGTERMs the chat engine mid-generation (`finish_reason=abort` in clients).
+  `--max-model-len` is `393216` and
   `--enable-prefix-caching` keeps prompt blocks for multi-turn agent threads;
   a 100K-token first turn prefills in ~20 s and a follow-up with 10K new tokens
   takes ~2.4 s. Change context or memory utilization in the `aeon4` command in
   `docker-compose.yaml`, then run `./sparkstack.sh up llm`.
 - Qwen4-35B-A3B native context is 256K; the model config supports up to 1M
-  positions, and this stack tests and serves 512K. Spot-check long documents
+  positions, and this stack tests and serves 384K. Spot-check long documents
   for degradation beyond the trained window.
 
 ## Start on boot
@@ -96,10 +99,13 @@ applied by `scripts/aeon-install.sh` and compose.
 ## Watchdog
 
 On unified memory an overrun does not error; it freezes the machine. The AEON4
-chat container is the memory anchor (reserves 66.9 GiB at utilization 0.55); if
-available memory drops below 3 GiB the watchdog sheds `vision` first, then
+chat container is the memory anchor (reserves ~54.7 GiB at utilization 0.45); if
+available memory drops below 10 GiB the watchdog sheds `vision` first, then
 `audio`, and stops the chat container last — the small services (utility,
-status) are left alone.
+status) are left alone. The 10 GiB threshold is deliberate: the host runs
+earlyoom, which SIGTERMs the biggest process (the chat engine) once available
+memory reaches 5% (~6.2 GiB), so the watchdog must shed gracefully above that
+line. Keep `SPARKSTACK_MIN_MB` (watchdog override) at or above 10240.
 
 One-time setup:
 
@@ -124,11 +130,11 @@ The log is written to `data/watchdog.log`.
   JIT kernels, model load) is paid once. `./sparkstack.sh test` absorbs those so
   real traffic starts warm.
 - **Machine feels starved during a 4K image run** — the watchdog stops `vision`
-  automatically below 3 GiB available; check `data/watchdog.log`.
+  automatically below 10 GiB available; check `data/watchdog.log`.
 - **Chat service will not start** — check `./sparkstack.sh logs aeon4`; confirm
   `models/aeon/` contains the pinned model and DFlash2 drafter
   (`./sparkstack.sh download llm` resumes downloads). First start takes about
-  3 minutes; prompts larger than 512K are rejected with HTTP 400 by design.
+  3 minutes; prompts larger than 384K are rejected with HTTP 400 by design.
 - **Chat is slow on the first turn** — the first load and cold long-context
   prefill are expensive; subsequent turns reuse vLLM's prefix cache. Check
   `docker stats sparkstack-aeon4-1` and Prometheus `vllm:kv_cache_usage_perc`.

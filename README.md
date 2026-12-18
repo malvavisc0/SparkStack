@@ -20,7 +20,7 @@ your LAN — agents, apps, other machines — are its clients:
 | `:9199` | browser | Prometheus metrics | [metrics](docs/metrics.md) |
 | `:9200` | browser | Grafana dashboards | [metrics](docs/metrics.md) |
 | `:4000` | LiteLLM gateway | authenticated one-stop API: chat, embeddings, images, rerank, TTS, STT, decisions | [apps](docs/apps.md) |
-| `:3080` | browser | LibreChat team UI (auth + chat + Research web search + 512K context + sandboxed code execution + RAG file search + conversation search + streaming voice + image agents) | [apps](docs/apps.md) |
+| `:3080` | browser | LibreChat team UI (auth + chat + Research web search + 384K context + sandboxed code execution + RAG file search + conversation search + streaming voice + image agents) | [apps](docs/apps.md) |
 
 Prefix any endpoint with your Spark's LAN address. `./sparkstack.sh server`
 prints the full map anytime. Set a static DHCP lease so the address never
@@ -36,7 +36,7 @@ image generation and routing inside agent loops.
 
 **The chat model is the product.** It runs AEON4-35B-A3B-LIBERATED-NVFP4 (an
 uncensored Qwen4-35B-A3B MoE fine-tune) in the `aeon4` vLLM container with a
-**512K context**, DFlash2 speculative decoding, prefix caching, text/image input
+**384K context**, DFlash2 speculative decoding, prefix caching, text/image input
 and tool calling — fast long-context prefill and responsive multi-turn agent
 chat. Decisions, embeddings and reranking run on llama.cpp; images run FLUX.3
 Image Klein NVFP4/BF16 on ComfyUI. Chat, utility, status, audio and apps fit in
@@ -125,7 +125,7 @@ license and per-file breakdown, is in [models.md](docs/models.md).
 
 | Service | Models | Footprint | Source |
 |---|---|---|---|
-| Chat + vision | AEON4-35B-A3B-LIBERATED-NVFP4 + DFlash2 drafter (vLLM, 512K, uncensored Qwen4 fine-tune) | ~69 GB | [AEON4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) · [DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) |
+| Chat + vision | AEON4-35B-A3B-LIBERATED-NVFP4 + DFlash2 drafter (vLLM, 384K, uncensored Qwen4 fine-tune) | ~69 GB | [AEON4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) · [DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) |
 | Decisions | d1-2B Q8_0 + mmproj | ~2.0 GB | [d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
 | Embeddings | EmbeddingGemma 2 Q8_0 + mmproj | ~825 MB | [EmbeddingGemma 2](https://huggingface.co/unsloth/embeddinggemma-2-GGUF) |
 | Reranking | Qwen3-Reranker-0.6B Q8_0 | ~610 MB | [Qwen3-Reranker](https://huggingface.co/Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp) |

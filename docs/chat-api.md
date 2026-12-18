@@ -7,13 +7,16 @@ decoding and disk-offloaded PLE. The API is OpenAI-compatible (and
 Anthropic-compatible at `/v1/messages`), accepts text and images, supports tool
 calling and returns reasoning separately from the answer.
 
-The container is configured with a **512K context window** (`--max-model-len
-524288`) and `--gpu-memory-utilization 0.55` (shared with the rest of the
+The container is configured with a **384K context window** (`--max-model-len
+393216`) and `--gpu-memory-utilization 0.45` (shared with the rest of the
 stack), `--max-num-seqs 32`, `--max-num-batched-tokens 16384` and
 `--enable-prefix-caching`. The model config supports up to 1M positions, but
-512K is the tested serving limit here. At the shared profile vLLM allocates
-about 33.5 GiB of KV cache: **1,431,635 tokens**, or 2.73× full 512K requests.
-The first load takes about 3 minutes (173 s measured); restart is a container
+384K is the tested serving limit here. At the shared profile vLLM allocates
+about 23 GiB of KV cache: **~880,000 tokens**, or ~2.2× full 384K requests.
+Utilization stays at 0.45 on purpose: higher values starve the unified pool,
+and the host's earlyoom SIGTERMs the engine when system memory hits 5%
+(see [operations.md](operations.md#watchdog)). The first load takes about
+3 minutes (173 s measured); restart is a container
 restart and needs no host engine install.
 
 Images are read natively by the model; requests use the standard
@@ -81,15 +84,16 @@ with `enable_thinking: false`. Reasoning tokens share the `max_tokens` budget;
 if a response ends with `length` and no content, raise the budget or disable
 thinking.
 
-Measured on the Spark with AEON4, shared `gpu-memory-utilization=0.55`, full
-stack running, thinking off:
+Measured on the Spark with AEON4, shared profile, full
+stack running, thinking off (throughput measured at `gpu-memory-utilization=0.55`;
+it is compute-bound and unchanged at the shipped 0.45):
 
 | Request | Time | Output |
 |---|---|---|
 | 200-token answer (short prompt) | 2.9–3.0 s | ~66–72 tokens/s wall (384K and 512K configs) |
 | Prefill, 100K-token prompt | 19.6 s | ~5,100 tokens/s |
 | Prefill, 360K-token prompt | 85.8 s | ~4,200 tokens/s; needle retrieved |
-| Prefill, 500K-token prompt | 116.4 s | ~4,300 tokens/s; needle retrieved |
+| Prefill, 500K-token prompt | 116.4 s | ~4,300 tokens/s; needle retrieved (512K-window measurement; above the 384K window) |
 | Multi-turn follow-up, 110K prompt (10K new tokens) | 2.4 s | prefix cache reused the 100K prefix |
 | Tool call, "17 × 23" using a calculator tool | 0.29 s | valid `tool_calls` JSON |
 | Vision, 512×512 image | 0.76 s | correct description |
@@ -100,16 +104,18 @@ continued conversations dramatically faster.
 
 ### Prefix cache and concurrency
 
-`--enable-prefix-caching` keeps prompt KV blocks in the 1,431,635-token KV
+`--enable-prefix-caching` keeps prompt KV blocks in the 888,000-token KV
 pool. A conversation whose history grows by a few thousand tokens per turn
 reuses all previous blocks; only the new suffix is prefilled. With the shared
-memory setting (`--gpu-memory-utilization 0.55`) the KV pool holds 2.73 full
-512K requests; `--max-num-seqs 32` caps scheduler concurrency at 32 shorter
+memory setting (`--gpu-memory-utilization 0.45`) the KV pool holds 2.26 full
+384K requests; `--max-num-seqs 32` caps scheduler concurrency at 32 shorter
 requests. Raise `--gpu-memory-utilization` only when other heavy profiles are
-stopped (at 0.8 dedicated mode vLLM can use much more of the unified pool).
+stopped: with the full stack resident, anything above ~0.5 lets system memory
+fall under earlyoom's kill line and the engine is SIGTERMed mid-generation (see
+[operations.md](operations.md#watchdog)).
 
 Change the context by editing the `--max-model-len` value in the `aeon4`
-service command in `docker-compose.yaml` (current `524288`), then recreate the
+service command in `docker-compose.yaml` (current `393216`), then recreate the
 container with `./sparkstack.sh up llm`. The container rejects prompts larger
 than the configured window rather than truncating them.
 
@@ -194,7 +200,7 @@ With the OpenAI SDK, set `base_url="http://spark:9193/v1"` and pass the
 - Connection refused or still loading after a restart: check
   `./sparkstack.sh logs aeon4`; first start takes ~3 minutes and the healthcheck
   has a 300 s start period.
-- A prompt larger than 512K returns HTTP 400. Start a new conversation or
+- A prompt larger than 384K returns HTTP 400. Start a new conversation or
   compact old tool output; the service does not truncate silently.
 - A tool call never appears: the model may answer directly. Make the tool
   description explicit and keep `tool_choice` at `auto` or `required`.

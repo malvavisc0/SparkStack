@@ -155,8 +155,8 @@ own local accounts; they never see a gateway key.
   LiteLLM, with AEON4's default `high` thinking effort unless
   `chat_template_kwargs` changes or disables it.
   LibreChat's custom endpoint `tokenConfig` and both model presets set
-  `maxContextTokens: 524288`; without that override LibreChat falls back to its
-  built-in 32K context budget even though AEON4 is configured for 512K.
+  `maxContextTokens: 393216`; without that override LibreChat falls back to its
+  built-in 32K context budget even though AEON4 is configured for 384K.
   Both presets also set `executeCode: true`. Code execution talks to the
   internal `code-interpreter` service (`LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000`):
   Python 3.12 with numpy/pandas/matplotlib/openpyxl, bash and jq, non-root
@@ -289,7 +289,7 @@ Caveats:
   for LibreChat (or optional Tavily via env), prefixed RAG embeddings, long-form
   streaming TTS, sandboxed code execution (`code-interpreter`), conversation
   search (`meilisearch`), and the default Research / Chat model presets with
-  512K context and full default tool set.
+  384K context and full default tool set.
 - **Not modelled as first-class LiteLLM models:** decisions and full WhisperX
   `/transcribe` are pass-through routes; image native jobs use two pass-through
   routes; TTS uses the native LiteLLM audio speech handler backed by the

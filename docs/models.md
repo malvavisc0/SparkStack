@@ -8,7 +8,7 @@ loads its models lazily into `data/whisper-data`.
 
 | Role | Model | Details | License | Source |
 |---|---|---|---|---|
-| Chat + vision (`llm`, :9193) | **AEON4-35B-A3B-LIBERATED-NVFP4** | Uncensored Qwen4-35B-A3B fine-tune, 35B MoE / 3B active, NVFP4; served by vLLM in the `aeon4` container at 512K context with DFlash2 speculative decoding, disk-offloaded PLE, native image input, reasoning and tool calling; ~68 GB on disk | Apache-2.0 (model card); AEON-7 attribution required for image/recipe | [AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) (from [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)) |
+| Chat + vision (`llm`, :9193) | **AEON4-35B-A3B-LIBERATED-NVFP4** | Uncensored Qwen4-35B-A3B fine-tune, 35B MoE / 3B active, NVFP4; served by vLLM in the `aeon4` container at 384K context with DFlash2 speculative decoding, disk-offloaded PLE, native image input, reasoning and tool calling; ~68 GB on disk | Apache-2.0 (model card); AEON-7 attribution required for image/recipe | [AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4](https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4) (from [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B)) |
 | Chat DFlash2 drafter | **Qwen4-35B-A3B-DFlash2** (`incoai`) | 755 MB; speculative drafter for the AEON4 recipe | Apache-2.0 | [incoai/Qwen4-35B-A3B-DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) |
 | Chat serving image | **aeon-vllm-ultimate** | Custom vLLM 0.35.0 sm121/arm64 image with Qwen4 + DFlash2 + ngram PLE disk offload | Recipe/docs Apache-2.0; attribution required | [AEON-7/vllm-ultimate-dgx-spark](https://github.com/AEON-7/vllm-ultimate-dgx-spark) |
 | Decisions (`utility`, :9194) | **d1-2B** | 1.9B, Q8_0 + mmproj, ~2.0 GB; single-pass decisions over text, images and video, 32K context with 8K batch, 16 languages | LFM Open License v1.0 | [LiquidAI/d1-2B-GGUF](https://huggingface.co/LiquidAI/d1-2B-GGUF) |
@@ -48,20 +48,20 @@ are not loaded by the current ComfyUI workflow.
 ## Hardware budget
 
 Designed and budgeted for the DGX Spark (GB10, 128 GB unified memory, `sm_121`).
-The chat container is the memory anchor: at `--gpu-memory-utilization 0.55` vLLM
-reserves 66.89 GiB of the unified pool (29.16 GiB model weights + 33.54 GiB KV
-cache + activations; 1.43M KV tokens, 2.73× full 512K requests). Measured
-MemAvailable with all services running is ~19–21 GiB before ComfyUI loads, ~14
-GiB after a 500K-token prompt, and ~8 GiB once the vision test has warmed
-ComfyUI — still above the 3 GiB watchdog line; keep vision cold while running
-long 512K conversations. ComfyUI (FLUX.3 Image
+The chat container is the memory anchor: at `--gpu-memory-utilization 0.45` vLLM
+reserves 54.73 GiB of the unified pool (29.7 GiB model weights + 23.05 GiB KV
+cache + activations; ≈880K KV tokens, ~2.2× full 384K requests). Measured
+MemAvailable with all services running is ~31–33 GiB before ComfyUI loads, ~26
+GiB after a 500K-token prompt, and ~20 GiB once the vision test has warmed
+ComfyUI — above the 10 GiB watchdog line; keep vision cold while running
+long 384K conversations. ComfyUI (FLUX.3 Image
 Klein NVFP4) is capped at 48 GB and measured roughly 15 GiB above baseline at
 1 MP; ZONOS3-Mini TTS runs CPU-only (~1.85 GB RAM, no GPU memory), and the
 Nemotron 3 Diarization sidecar runs CPU-only (~0.5 GB RAM, no GPU memory), so
 speech no longer competes with image generation for GPU memory. Keep headroom
 for 4 MP image passes and Whisper's lazy models — the watchdog described in
 [operations.md](operations.md) sheds vision first, then audio, and stops the
-chat container last when available memory falls below 3 GiB.
+chat container last when available memory falls below 10 GiB.
 
 ## Storage layout
 
@@ -107,7 +107,7 @@ paths. Re-running a group only fetches what is absent or changed.
   `RERANK_MODEL_FILE`.
 - **AEON4-35B-A3B-LIBERATED-NVFP4 on vLLM** replaced Strata/Qwen4 as the active
   chat+vision serving stack in December 2026. It runs from a pinned Docker image
-  (`aeon4` profile `llm`), serves 512K context with DFlash2 speculative decoding
+  (`aeon4` profile `llm`), serves 384K context with DFlash2 speculative decoding
   and prefix caching, and is faster on long-context prefill and multi-turn
   agent conversations (~4.2–5.1k prefill tok/s; 100K-token first turn 19.6 s,
   follow-up with 10K new tokens 2.4 s) while short-stream decode is ~66–72 tok/s.
