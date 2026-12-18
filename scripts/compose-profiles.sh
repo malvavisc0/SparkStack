@@ -10,6 +10,7 @@ compose_services_for() {
     utility) echo "d1-decide embeddings reranker" ;;
     status)  echo "status dozzle prometheus grafana node-exporter gpu-exporter" ;;
     apps)    echo "litellm litellm-db librechat librechat-db meilisearch code-interpreter vectordb rag_api rag-rerank searxng web-scraper" ;;
+    tunnel)  echo "cloudflared" ;;
     tools)   echo "tools" ;;
     *) return 1 ;;
   esac

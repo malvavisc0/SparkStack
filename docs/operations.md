@@ -26,7 +26,9 @@ that were already running.
 The ship set is `llm` (Strata chat on the host), `utility`, `status`, `audio`
 (WhisperX, Nemotron diarization, ZONOS3 TTS) and `apps` (gateway, LibreChat,
 web search, RAG and code sandbox); `vision` is the cold profile started on
-demand. The memory budget covers the ship set. A `tools` profile (on-demand, never in `up`/`down`) provides a
+demand. The optional `tunnel` profile runs a Cloudflare Tunnel connector that
+publishes LibreChat only; it is never part of the default set. The memory
+budget covers the ship set. A `tools` profile (on-demand, never in `up`/`down`) provides a
 one-shot container with the HF CLI for manual downloads:
 
 ```bash
@@ -38,6 +40,7 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 ```bash
 ./sparkstack.sh up              # chat + utility + status + audio + apps (vision is cold)
 ./sparkstack.sh up llm vision   # individual profiles
+./sparkstack.sh up apps tunnel  # LibreChat + optional Cloudflare Tunnel
 ```
 
 ## Startup and caches
@@ -79,9 +82,11 @@ Strata process does not. Install the boot unit once (or again, if it was missed)
 ```
 
 This writes `/etc/systemd/system/sparkstack.service`, runs `./sparkstack.sh up`
-as the stack owner on boot (chat + utility + status + audio + apps), and enables
-it. It is idempotent; `./sparkstack.sh persist --print` shows the unit without
-installing it. Vision stays cold and is not started automatically.
+as the stack owner on boot (chat + utility + status + audio + apps, plus the
+optional `tunnel` profile when `CLOUDFLARE_TUNNEL_TOKEN` is set), and enables
+it. It is idempotent; re-run it after enabling the tunnel or changing the token
+so the boot unit picks it up; `./sparkstack.sh persist --print` shows the unit
+without installing it. Vision stays cold and is not started automatically.
 
 The tuning settings are already persistent: `scripts/strata-install.sh` applies
 `STRATA_CONVERSATION_CACHE_MIB` to the Qwen4 run config on every install and
@@ -142,8 +147,11 @@ services (`vectordb` pgvector, `rag_api`, `rag-rerank`) and self-hosted web
 search (`searxng`, `web-scraper`). It is
 included in the default `up` set and covered by `./sparkstack.sh test`. See
 [apps.md](apps.md) for keys, endpoints, registration, data paths and caveats.
-The direct 919x model ports remain open on the LAN; the gateway authenticates
-only its own routes and LibreChat authenticates its own users.
+To publish only LibreChat outside the LAN, add the optional `tunnel` profile
+(`./sparkstack.sh up apps tunnel`) and follow
+[apps.md](apps.md#remote-access-optional-cloudflare-tunnel). The direct 919x
+model ports remain open on the LAN; the gateway authenticates only its own
+routes and LibreChat authenticates its own users.
 
 ## Golden evaluations
 
@@ -162,7 +170,7 @@ a fast smoke-eval for SMB-relevant quality, not a substitute for a domain eval:
 - gateway: unauthenticated routes return 401; the master key lists the six
   model routes and reaches the decisions, STT, TTS speakers, native image job
   and rerank pass-through checks;
-- LibreChat: `/api/config` responds with registration enabled.
+- LibreChat: `/api/config` responds and reports the current registration state.
 
 The cases live in `config/evals/golden.json`. Add your own prompts/documents
 there and run the eval before and after model or runtime changes. A non-zero

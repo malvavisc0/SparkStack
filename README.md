@@ -156,7 +156,10 @@ FLUX models.
 | `./sparkstack.sh backup [dir]` | back up config, app data and database dumps |
 
 Full command list, profiles, startup and cache behavior, watchdog setup and
-troubleshooting: [operations.md](docs/operations.md).
+troubleshooting: [operations.md](docs/operations.md). To publish only LibreChat
+outside the LAN, add `CLOUDFLARE_TUNNEL_TOKEN` and the public `LIBRECHAT_URL` to
+`.env`, then start the optional tunnel with
+`./sparkstack.sh up apps tunnel` ([apps.md](docs/apps.md#remote-access-optional-cloudflare-tunnel)).
 
 ## Security
 
@@ -168,7 +171,9 @@ Strata chat, Prometheus and LibreChat; `LLM_API_KEY` was removed. Virtual keys
 (`/key/generate`) remain available for per-app least privilege. The direct 919x services are still reachable on
 the LAN without authentication, TLS is not configured yet, Dozzle can
 control Docker and Grafana allows anonymous viewing — keep 919x/9200/4000/3080
-on a trusted LAN and do not port-forward them. See [security.md](docs/security.md)
+on a trusted LAN and do not port-forward them. For remote access, the optional
+`tunnel` profile publishes only LibreChat through a Cloudflare Tunnel
+(outbound-only, TLS at Cloudflare's edge). See [security.md](docs/security.md)
 and [apps.md](docs/apps.md).
 
 ## Documentation

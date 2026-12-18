@@ -15,9 +15,10 @@ internet.
   (`/v1/systemone`) and native image jobs. Model allow-lists apply to model
   routes; in this open-source setup any valid gateway key can use pass-through
   routes. LibreChat enforces its own user sessions. Both run on plain HTTP on the
-  LAN (TLS is not configured yet). The direct 919x/9200 service and dashboard
-  ports remain open to anyone who can reach the host, so the gateway does not isolate
-  them until you firewall the direct ports.
+  LAN (TLS is not configured yet; the optional `tunnel` profile terminates TLS
+  at Cloudflare's edge for LibreChat only). The direct 919x/9200 service and
+  dashboard ports remain open to anyone who can reach the host, so the gateway
+  does not isolate them until you firewall the direct ports.
 - **LibreChat helper services are internal.** TTS streams directly from
   `tts-api:8000` (bypassing LiteLLM so audio is not buffered); RAG, SearXNG,
   the page scraper, Meilisearch and the code sandbox live on the private
@@ -44,7 +45,13 @@ internet.
 - **Gatus (`:9190`)** is a status dashboard with no authentication and no
   control actions.
 
-The safe deployment is a private LAN, a firewall, or a VPN. If you need remote
-access, put the Spark behind a VPN or an authenticating reverse proxy rather than
-opening the 919x/9200 ports directly. TLS for the gateway/UI is a planned add-on;
-until then do not expose `:4000` or `:3080` beyond the trusted LAN.
+The safe deployment is a private LAN, a firewall, or a VPN. For remote access,
+the supported path is the optional `tunnel` profile: a Cloudflare Tunnel
+connector that is outbound-only, shares a dedicated bridge with LibreChat only,
+and publishes just `http://librechat:3080`.
+LibreChat still enforces its own user accounts, but registration is enabled by
+default — set `ALLOW_REGISTRATION=false` in `docker-compose.yaml` after creating
+accounts or gate the hostname with Cloudflare Access. Do not add tunnel ingress
+for `:4000`, the 919x ports, Prometheus, Grafana or Dozzle, and do not
+port-forward them. TLS for the gateway/UI on the LAN is a planned add-on; until
+then do not expose `:4000` or `:3080` beyond the trusted LAN without the tunnel.

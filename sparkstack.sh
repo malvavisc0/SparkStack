@@ -13,6 +13,7 @@
 #   ./sparkstack.sh build            # docker compose build
 #   ./sparkstack.sh server          # print the LAN IP + every endpoint, ready to paste
 #   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status + audio + apps; vision is cold)
+#   ./sparkstack.sh up apps tunnel   # OPTIONAL public LibreChat via Cloudflare Tunnel (CLOUDFLARE_TUNNEL_TOKEN in .env)
 #   ./sparkstack.sh persist [--print] # install/enable start-on-boot for the ship set (--print: show the unit)
 #   ./sparkstack.sh down             # stop everything
 #   ./sparkstack.sh status           # docker compose ps
@@ -108,6 +109,16 @@ load_env() {
     ensure_app_secrets
     set -a; . "$ENV_FILE"; set +a
   fi
+}
+
+# Read one key from .env without loading or rewriting it. Commands like
+# `server` must stay side-effect free even with a placeholder or read-only .env.
+env_file_value() { # key [default] -> value
+  local key="$1" fallback="${2:-}" value=""
+  if [ -f "$ENV_FILE" ]; then
+    value="$(sed -n "s/^${key}=//p" "$ENV_FILE" | tail -n 1)"
+  fi
+  printf '%s' "${value:-$fallback}"
 }
 
 ensure_env() {
@@ -325,6 +336,12 @@ server_ip() {
 print_endpoints() {
   local ip; ip="$(server_ip)"
   [ -n "$ip" ] || { warn "could not detect the LAN IP"; ip="<spark-ip>"; }
+  local public="" chat_url
+  chat_url="$(env_file_value LIBRECHAT_URL)"
+  # A public (tunnel) origin is only shown when .env points LibreChat at https.
+  if [ -n "$chat_url" ] && [ "${chat_url#https://}" != "$chat_url" ]; then
+    public="$(printf '\n  public chat ...... %s  (cloudflared tunnel)' "$chat_url")"
+  fi
   cat <<EOF
 
 SparkStack server — $ip
@@ -338,7 +355,7 @@ Point your services and agents at these endpoints:
   speech-to-text ... http://$ip:9191/transcribe
   text-to-speech ... http://$ip:9192/v1/audio/speech
   gateway .......... http://$ip:4000/v1  (LiteLLM, API-key auth)
-  web chat ......... http://$ip:3080  (LibreChat)
+  web chat ......... http://$ip:3080  (LibreChat)$public
   status page ...... http://$ip:9190
   metrics .......... http://$ip:9199
   dashboards ....... http://$ip:9200
@@ -453,12 +470,13 @@ up() {
   local profiles=("$@")
   [ ${#profiles[@]} -eq 0 ] && profiles=("${DEFAULT_UP_PROFILES[@]}")
   prepare_layout
-  local want_llm=0 p
+  local want_llm=0 want_tunnel=0 p
   local compose_profiles=()
   for p in "${profiles[@]}"; do
     if [ "$p" = "llm" ]; then
       want_llm=1
     else
+      [ "$p" = "tunnel" ] && want_tunnel=1
       compose_profiles+=("$p")
     fi
   done
@@ -471,6 +489,24 @@ up() {
     [ -x "$STRATA_BIN" ] || die "strata is not installed — run: ./scripts/strata-install.sh"
     [ -n "${LITELLM_MASTER_KEY:-}" ] || die "LITELLM_MASTER_KEY is not set — set it in .env before starting chat"
     strata_ensure_profile
+  fi
+  # The tunnel is outbound-only and authenticates with a connector token created
+  # in the Cloudflare Zero Trust dashboard; validate it before compose starts.
+  if [ "$want_tunnel" = 1 ]; then
+    load_env
+    [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ] \
+      || die "CLOUDFLARE_TUNNEL_TOKEN is not set — create a named tunnel in Cloudflare Zero Trust and add its token to .env"
+    case "${LIBRECHAT_URL:-}" in
+      ""|http://localhost:*|http://127.*)
+        warn "LIBRECHAT_URL is '${LIBRECHAT_URL:-unset}' — set it to the tunnel's public https:// URL or LibreChat logins will redirect to localhost";;
+    esac
+    local apps_selected=0
+    for p in "${compose_profiles[@]}"; do
+      [ "$p" = "apps" ] && apps_selected=1
+    done
+    if [ "$apps_selected" = 0 ] && [ -z "$(docker compose -p sparkstack ps -q --status running librechat 2>/dev/null)" ]; then
+      warn "tunnel: LibreChat is not running — start it with: ./sparkstack.sh up apps"
+    fi
   fi
   # `llm` is the host Strata process, not a compose service. Passing it alone to
   # compose makes Compose exit with "no service selected" before Strata starts.
@@ -494,7 +530,7 @@ up() {
 # Every compose profile, so `down` actually stops everything (bare `docker
 # compose down` ignores services in non-default profiles). `llm` is host
 # Strata, stopped separately by strata_down above.
-DOWN_PROFILES=(audio utility status vision tools apps)
+DOWN_PROFILES=(audio utility status vision tools apps tunnel)
 
 down() {
   ensure_docker
@@ -528,6 +564,7 @@ TEST_SERVICES=(
   d1-decide embeddings reranker llm-strata image-flux3 whisper-x
   nemotron-diarizer tts-api status prometheus grafana gpu-exporter
   litellm librechat meilisearch code-interpreter rag-rerank searxng web-scraper
+  cloudflared
 )
 
 post_json() { # port path json -> prints response body
@@ -688,13 +725,14 @@ check_litellm() {
  && echo "    litellm: gateway healthy, API key auth enforced, models listed"
 }
 
-# librechat: web UI config and registration
+# librechat: web UI config; report the registration state instead of requiring
+# sign-ups to be open (the tunnel guide recommends closing them after setup).
 check_librechat() {
-  local port
-  port="$(svc_port librechat 3080)" && curl -fsS -m 10 \
+  local port state
+  port="$(svc_port librechat 3080)" && state="$(curl -fsS -m 10 \
     "http://localhost:$port/api/config" \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("appTitle") == "LibreChat" and d.get("registrationEnabled") is True' \
- && echo "    librechat: web UI responding on :$port, registration enabled"
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("appTitle") == "LibreChat"; r=d.get("registrationEnabled"); assert isinstance(r, bool); print("enabled" if r else "disabled")')" \
+  && echo "    librechat: web UI responding on :$port, registration $state"
 }
 
 check_nemotron-diarizer() {
@@ -751,6 +789,16 @@ with urllib.request.urlopen("http://localhost:8000/health", timeout=10) as respo
 ' && echo "    web-scraper: page reader healthy"
 }
 
+# cloudflared: the connector registered its tunnel with Cloudflare's edge.
+# Capture the logs first: grep -q exits at the first match and the resulting
+# SIGPIPE would fail the pipeline under set -o pipefail.
+check_cloudflared() {
+  local logs
+  logs="$(docker compose -p sparkstack --profile tunnel logs --tail 200 cloudflared 2>&1)"
+  grep -q "Registered tunnel connection" <<<"$logs" \
+  && echo "    cloudflared: tunnel registered with the Cloudflare edge"
+}
+
 cmd_test() {
   ensure_docker
   ensure_env
@@ -802,8 +850,12 @@ cmd_install() {
   fi
 }
 
-sparkstack_unit() { # user group home
+sparkstack_unit() { # user group home [extra profiles...]
   local user="$1" group="$2" home="$3"
+  shift 3
+  # `up <profiles>` starts only the listed profiles, so the unit spells out the
+  # default set and appends opt-in profiles such as `tunnel`.
+  local up_profiles=("${DEFAULT_UP_PROFILES[@]}" "$@")
   cat <<EOF
 [Unit]
 Description=SparkStack (chat + utility + status + audio + apps)
@@ -818,7 +870,7 @@ Group=$group
 Environment="HOME=$home"
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=$ROOT
-ExecStart="$ROOT/sparkstack.sh" up
+ExecStart="$ROOT/sparkstack.sh" up ${up_profiles[*]}
 ExecStop="$ROOT/sparkstack.sh" down
 TimeoutStartSec=600
 TimeoutStopSec=300
@@ -832,6 +884,12 @@ cmd_persist() {
   ensure_env
   ensure_docker
   local user group home unit
+  # Keep the optional tunnel in the boot unit when it is configured; `up`
+  # excludes it from the default set so remote access stays opt-in.
+  local extra=()
+  if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
+    extra+=(tunnel)
+  fi
   if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     user="$SUDO_USER"
   else
@@ -843,7 +901,7 @@ cmd_persist() {
   unit="/etc/systemd/system/sparkstack.service"
 
   if [ "${1:-}" = "--print" ] || [ "${1:-}" = "--dry-run" ]; then
-    sparkstack_unit "$user" "$group" "$home"
+    sparkstack_unit "$user" "$group" "$home" "${extra[@]}"
     return 0
   fi
 
@@ -851,10 +909,14 @@ cmd_persist() {
   [ -n "${LITELLM_MASTER_KEY:-}" ] || die "LITELLM_MASTER_KEY is not set — set it in .env before enabling boot"
 
   log "installing $unit (runs 'up' as $user on boot)"
-  sparkstack_unit "$user" "$group" "$home" | sudo tee "$unit" >/dev/null
+  sparkstack_unit "$user" "$group" "$home" "${extra[@]}" | sudo tee "$unit" >/dev/null
   sudo systemctl daemon-reload
   sudo systemctl enable sparkstack.service
-  log "enabled: chat + utility + status + audio + apps will start on boot"
+  if [ ${#extra[@]} -gt 0 ]; then
+    log "enabled: chat + utility + status + audio + apps + tunnel will start on boot"
+  else
+    log "enabled: chat + utility + status + audio + apps will start on boot"
+  fi
   log "start it now with: sudo systemctl start sparkstack.service"
 }
 
@@ -865,7 +927,7 @@ cmd_update() {
   # health endpoint rather than the compose profile helper.
   local running=()
   local restart_llm=0
-  for p in "${BUILD_PROFILES[@]}" status; do
+  for p in "${BUILD_PROFILES[@]}" status tunnel; do
     if profile_running "$p"; then running+=("$p"); fi
   done
   if strata_running; then restart_llm=1; fi

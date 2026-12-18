@@ -18,7 +18,7 @@ jobs:
           version: latest
           args: check --line-length 90
       - run: docker compose -f docker-compose.yaml --profile llm --profile vision
-             --profile audio --profile utility --profile status --profile tools --profile apps config --quiet
+             --profile audio --profile utility --profile status --profile tools --profile apps --profile tunnel config --quiet
         env:
           HF_TOKEN: ci-placeholder
           LITELLM_MASTER_KEY: sk-ci-placeholder

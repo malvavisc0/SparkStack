@@ -18,7 +18,9 @@ The `apps` profile runs the authenticated front door and team UI:
 
 Every AI service is reachable through `http://spark:4000` with one gateway key.
 TLS is intentionally not configured; keep `:4000`, `:3080` and the direct
-919x ports on a trusted LAN. See [security.md](security.md).
+919x ports on a trusted LAN. LibreChat can be published on its own through the
+optional `tunnel` profile — see
+[Remote access](#remote-access-optional-cloudflare-tunnel).
 
 ## Routing table
 
@@ -234,6 +236,46 @@ App secrets (`LITELLM_DB_PASSWORD`, `RAG_DB_PASSWORD`, `LITELLM_MASTER_KEY`,
 address. Add optional `TAVILY_API_KEY` yourself if you want the Tavily research
 provider.
 
+## Remote access (optional): Cloudflare Tunnel
+
+The `tunnel` profile runs `cloudflared` as an outbound-only connector, so the
+box needs no port-forwarding, public IP or certificate. It is the supported way
+to reach a stack service from outside the LAN, and its ingress should point at
+LibreChat alone:
+
+1. In the Cloudflare Zero Trust dashboard → **Networks → Tunnels**, create a
+   named tunnel and copy its connector token.
+2. Add a **public hostname** (e.g. `chat.example.com`) with service
+   `HTTP` → `http://librechat:3080`.
+3. In `.env`, set `CLOUDFLARE_TUNNEL_TOKEN=<token>` and
+   `LIBRECHAT_URL=https://chat.example.com` — LibreChat must know its public
+   origin or logins and links redirect to localhost.
+4. Start or recreate the pair:
+
+   ```bash
+   ./sparkstack.sh up apps tunnel
+   ```
+
+`./sparkstack.sh test` reports the connector once it has registered with
+Cloudflare's edge, and `./sparkstack.sh server` prints the public URL when
+`LIBRECHAT_URL` is https. Docker's `unless-stopped` policy brings the tunnel
+back after a plain reboot, but the `persist` boot unit includes it only when
+`CLOUDFLARE_TUNNEL_TOKEN` was set when the unit was written: re-run
+`./sparkstack.sh persist` after enabling the tunnel so remote access survives
+boot. `./sparkstack.sh down` stops it with the stack.
+
+Caveats:
+
+- Registration is enabled by default (`ALLOW_REGISTRATION=true`). Set it to
+  `false` in `docker-compose.yaml` after creating accounts, or put Cloudflare
+  Access in front of the hostname, before sharing the URL. Never add tunnel ingress for `:4000`, the
+  919x ports, Grafana (`:9200`) or Dozzle (`:9197`): the 919x ports skip the
+  gateway's auth entirely, and Dozzle has root-equivalent Docker control.
+- Cloudflare's free plan supports SSE/WebSocket streaming (chat tokens and TTS
+  audio) but caps uploads at 100 MB at the edge.
+- TLS terminates at Cloudflare; the hop from `cloudflared` to `librechat` stays
+  plain HTTP on the private compose network.
+
 ## Coverage and limits
 
 - Covered through `:4000`: chat, embeddings, images (OpenAI + native async),
@@ -252,7 +294,8 @@ provider.
   keys and keep the direct `919x` ports firewalled if the gateway must be the
   only entry point.
 - TLS is intentionally absent; do not expose `:4000`/`:3080` beyond the LAN
-  until a TLS terminator/reverse proxy is added.
+  until a TLS terminator/reverse proxy is added. The `tunnel` profile is the
+  exception: Cloudflare terminates TLS for the LibreChat hostname only.
 - LiteLLM records usage/key data in Postgres; the backup script dumps it with
   `pg_dump`. To make spend budgets effectful on local models, configure
   `model_info` per-token costs in `config/litellm/config.yaml`.
@@ -274,6 +317,13 @@ provider.
   `POST /v1/audio/transcriptions` with model `whisper-large-v3`.
 - **LibreChat upload says not supported** — upload files as chat attachments or
   agent file-search resources; RAG requires `vectordb` and `rag_api` healthy.
+- **LibreChat redirects to localhost through the tunnel** — `LIBRECHAT_URL`
+  still points at localhost; set it to the public https URL and recreate
+  LibreChat (`./sparkstack.sh up apps tunnel`).
+- **Tunnel hostname returns 502** — `librechat` is not running or the public
+  hostname's service is wrong; it must be `HTTP` → `http://librechat:3080` on
+  the `sparkstack` network. `docker compose logs cloudflared` shows the
+  connector state.
 - **Permission denied on LibreChat `/app/logs`** — run `./sparkstack.sh prepare`
   before first start or chown `data/librechat` to 1000:1000.
 - **LibreChat shows no model** — check `docker logs sparkstack-librechat-1`,

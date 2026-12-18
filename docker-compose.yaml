@@ -5,6 +5,11 @@ networks:
   code:
     name: sparkstack-code
     internal: true
+  # Dedicated bridge for the optional public tunnel: cloudflared and LibreChat
+  # only, so a mistaken ingress rule cannot reach Dozzle, the databases,
+  # Prometheus, Grafana or the gateway.
+  tunnel:
+    name: sparkstack-tunnel
 
 volumes:
   dozzle_data: {}
@@ -391,7 +396,7 @@ services:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: registry.librechat.ai/librechat-ai/librechat:latest
-    networks: [sparkstack, code]
+    networks: [sparkstack, code, tunnel]
     depends_on:
       librechat-db:
         condition: service_healthy
@@ -440,7 +445,7 @@ services:
       CREDS_IV: ${LIBRECHAT_CREDS_IV:?set LIBRECHAT_CREDS_IV in .env}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       LIBRECHAT_TEMP_CREDENTIALS_PATH: /app/data/.env.temp
-      ALLOW_REGISTRATION: "true"
+      ALLOW_REGISTRATION: ${LIBRECHAT_ALLOW_REGISTRATION:-true}
       ALLOW_SOCIAL_LOGIN: "false"
       SCHEDULES_SINGLE_PROCESS: "true"
       NO_INDEX: "true"
@@ -458,6 +463,24 @@ services:
       retries: 5
       start_period: 60s
     stop_grace_period: 75s
+    restart: unless-stopped
+
+  cloudflared:          # OPTIONAL public access — profile: tunnel
+    profiles: ["tunnel"]
+    labels: ["sparkstack=true"]
+    image: cloudflare/cloudflared:2026.12.2
+    # Dedicated bridge shared with LibreChat only (see the tunnel network).
+    networks: [tunnel]
+    # Named tunnel + connector token from the Cloudflare Zero Trust dashboard.
+    # The dashboard ingress points the public hostname at http://librechat:3080;
+    # keep it there — never route :4000, the 919x ports, Grafana or Dozzle
+    # through it. Outbound-only: nothing is port-forwarded or opened on the LAN.
+    # The token goes through TUNNEL_TOKEN (not argv) and defaults empty so every
+    # non-tunnel compose command still interpolates; `sparkstack.sh up tunnel`
+    # validates it before starting.
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    command: tunnel --no-autoupdate run
     restart: unless-stopped
 
   searxng:

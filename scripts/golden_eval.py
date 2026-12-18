@@ -171,14 +171,13 @@ def check_gateway(base: str, key: str, timeout: float) -> dict[str, Any]:
 def check_librechat(base: str, timeout: float) -> dict[str, Any]:
     started = time.monotonic()
     config = request_json(base + "/api/config", timeout=timeout)
-    if (
-        config.get("appTitle") != "LibreChat"
-        or config.get("registrationEnabled") is not True
-    ):
-        raise EvalError("LibreChat config endpoint unexpected or registration disabled")
+    registration = config.get("registrationEnabled")
+    if config.get("appTitle") != "LibreChat" or not isinstance(registration, bool):
+        raise EvalError("LibreChat config endpoint unexpected")
+    state = "enabled" if registration else "disabled"
     return {
         "elapsed_s": round(time.monotonic() - started, 2),
-        "detail": "UI config reachable; registration enabled",
+        "detail": f"UI config reachable; registration {state}",
     }
 
 
