@@ -5,10 +5,9 @@ SparkStack is designed for a trusted private network. Treat every port in the
 internet.
 
 - **Chat (`:9193`)** requires `LITELLM_MASTER_KEY` from `.env` as a bearer token
-  (Strata `--api-key`, enforced on the chat and `/metrics` endpoints) and
-  returns HTTP 401 without it. The same key is stored in
-  `data/prometheus/strata_token` for Prometheus; the `data/prometheus`
-  directory is mode `700` so other host accounts cannot read it.
+  (vLLM `--api-key`, enforced on `/v1/*` routes; `/health` and `/metrics` are
+  open on the internal compose network) and returns HTTP 401 without it.
+  Prometheus scrapes `aeon4:8000/metrics` over the private compose network.
 - **Gateway (`:4000`) and web UI (`:3080`)** — LiteLLM enforces API keys
   (master key plus Postgres-backed virtual keys) for all AI routes: chat,
   embeddings, images, rerank, TTS, STT (`/stt/transcribe`), decisions
@@ -21,14 +20,25 @@ internet.
   does not isolate them until you firewall the direct ports.
 - **LibreChat helper services are internal.** TTS streams directly from
   `tts-api:8000` (bypassing LiteLLM so audio is not buffered); RAG, SearXNG,
-  the page scraper, Meilisearch and the code sandbox live on the private
-  compose network. The code sandbox is further isolated on an internal-only
+  the Lightpanda browser, the Docling parser, the page scraper, Meilisearch
+  and the code sandbox
+  live on the private compose network. The Lightpanda browser sits on its own
+  `browser` bridge (clients reach it by static IP; its MCP server rejects
+  non-IP Host headers) and runs with `--block-private-networks`, so pages it
+  renders cannot fetch internal addresses (including via redirect hops). The
+  Docling parser also lives on the `browser` bridge (`docling:8000`); when the
+  agent names a document URL its fetcher can reach the public internet and the
+  other `browser`-bridge services — it has no private-IP block, so it is
+  trusted-LAN tooling like the rest of the stack.
+  The page scraper additionally
+  validates every URL (and redirect hop on its static path) before fetching.
+  The code sandbox is further isolated on an internal-only
   Docker network with no internet egress, runs as a non-root user on a
   read-only root filesystem with CPU/memory limits, and keeps only ephemeral
   per-execution data in memory (23 h TTL). None of these helper ports are
   published on the host.
-- **Direct ports are still unauthenticated.** Decisions, embeddings, reranking,
-  images, speech-to-text, text-to-speech and the metrics/status ports remain
+- **Other direct ports are still unauthenticated.** Decisions, embeddings,
+  reranking, images, speech-to-text, text-to-speech and the metrics/status ports remain
   open on the host itself even though every one of them has an authenticated
   route through the LiteLLM gateway. Restrict the direct ports at the firewall/VPN
   if the gateway should be the only entry point.

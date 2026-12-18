@@ -1,17 +1,22 @@
 # Metrics and dashboards
 
-The status profile runs Prometheus, Grafana, node-exporter and a small GPU collector alongside the model services. The model services expose their own metrics where the upstream server supports it.
+The status profile runs Prometheus, Grafana, node-exporter and a small GPU
+collector alongside the model services. The model services expose their own
+metrics where the upstream server supports it.
 
 | Service | Port | What it provides |
 |---|---|---|
 | Prometheus | `:9199` | Metrics storage and queries, 30 day retention |
 | Grafana | `:9200` | SparkStack dashboard and ad hoc queries |
 | node-exporter | internal `:9100` | Host CPU, memory, disk and network |
-| Strata (chat) | host `:9193/metrics/prometheus` | Chat tokens, throughput, drafting and cache gauges |
+| AEON4 (chat, vLLM) | internal `aeon4:8000/metrics` | Chat requests, tokens, KV/prefix cache, speculative decoding |
 | llama.cpp | internal `:8080/metrics` | Embedding and reranking throughput and queue |
 | GPU collector | textfile | GPU utilization, power, temperature and SM clock |
 
-Grafana has anonymous viewer access on the LAN. The admin user is `admin`; the password comes from `GRAFANA_ADMIN_PASSWORD` in `.env` (generated automatically with the other stack secrets, applied on Grafana's first startup). Restrict network access before exposing the box beyond a trusted network.
+Grafana has anonymous viewer access on the LAN. The admin user is `admin`; the
+password comes from `GRAFANA_ADMIN_PASSWORD` in `.env` (generated automatically
+with the other stack secrets, applied on Grafana's first startup). Restrict
+network access before exposing the box beyond a trusted network.
 
 ## Quick start
 
@@ -23,8 +28,10 @@ Open <http://spark:9200> and choose the **SparkStack** dashboard. Prometheus is 
 
 The dashboard is one glance: a status strip (serving, decode/prefill tok/s,
 requests waiting, RAM available), then three trends — chat throughput, memory
-against the 3 GiB watchdog line, and GPU utilization. Deeper series (MTP draft
-acceptance, conversation cache) stay in Prometheus for ad hoc queries.
+against the 3 GiB watchdog line, and GPU utilization. Deeper vLLM series
+(`vllm:num_requests_running`, `vllm:kv_cache_usage_perc`,
+`vllm:prefix_cache_hits_total`, `vllm:spec_decode_num_accepted_tokens_total`)
+stay in Prometheus for ad hoc queries.
 
 ## GPU collector
 
@@ -43,25 +50,28 @@ These fields work and are collected:
 
 These do not work on GB10 in the usual way:
 
-- Framebuffer used and free: there is no separate framebuffer. Use system memory and the Strata cache gauges instead.
+- Framebuffer used and free: there is no separate framebuffer. Use system memory and vLLM's KV/prefix-cache metrics instead.
 - DCGM profiling metrics: the profiling module is not loaded on this hardware.
 - Memory copy utilization: the copy engine metric reads zero.
 
-Chat memory pressure is visible in the Strata conversation-cache gauges
-(`strata:conversation_cache_*`) and `llamacpp:requests_deferred`. Unified memory
-is reported by node-exporter. Strata's `/metrics` requires the chat API key;
-Prometheus reads it from `data/prometheus/strata_token`, written by
-`./sparkstack.sh up` or `install`. The parent directory is mode `700`; the file
-stays `644` so the container's `nobody` user can read it.
+Chat memory pressure is visible in vLLM's `vllm:kv_cache_usage_perc`,
+`vllm:num_requests_waiting` and `vllm:num_preemptions_total` metrics. Unified
+memory is reported by node-exporter. Prometheus scrapes
+`http://aeon4:8000/metrics` over the private compose network (no bearer token
+needed).
 
 ## Useful queries
 
 ```promql
-llamacpp:predicted_tokens_seconds
-llamacpp:prompt_tokens_seconds
-llamacpp:requests_deferred
-rate(strata:drafts_accepted_total[5m]) / rate(strata:drafts_offered_total[5m])
-sum by (instance) (rate(llamacpp:prompt_tokens_total[5m]))
+up{job="aeon4"}
+rate(vllm:generation_tokens_total{job="aeon4"}[1m])
+rate(vllm:prompt_tokens_by_source_total{job="aeon4",source="local_compute"}[1m])
+rate(vllm:prompt_tokens_by_source_total{job="aeon4",source="local_cache_hit"}[1m])
+vllm:num_requests_running{job="aeon4"}
+vllm:num_requests_waiting{job="aeon4"}
+vllm:kv_cache_usage_perc{job="aeon4"}
+rate(vllm:spec_decode_num_accepted_tokens_total{job="aeon4"}[5m])
+  / rate(vllm:spec_decode_num_draft_tokens_total{job="aeon4"}[5m])
 node_memory_MemAvailable_bytes
 ```
 

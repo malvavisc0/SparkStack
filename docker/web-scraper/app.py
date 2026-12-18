@@ -1,3 +1,4 @@
+import contextlib
 import hmac
 import html
 import io
@@ -5,6 +6,7 @@ import ipaddress
 import os
 import re
 import socket
+import time
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -18,6 +20,11 @@ MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_REDIRECTS = 5
 USER_AGENT = "Mozilla/5.0 (compatible; SparkStackResearch/1.0)"
 API_KEY = os.environ.get("SCRAPER_API_KEY", "")
+
+LIGHTPANDA_URL = os.environ.get("LIGHTPANDA_MCP_URL", "http://10.254.251.10:9223/mcp")
+LIGHTPANDA_MAX_BYTES = int(os.environ.get("LIGHTPANDA_MAX_BYTES", "500000"))
+LIGHTPANDA_WAIT_UNTIL = os.environ.get("LIGHTPANDA_WAIT_UNTIL", "networkalmostidle")
+LIGHTPANDA_BUDGET_SHARE = 0.6
 
 TEXT_CONTENT_TYPES = (
     "text/html",
@@ -168,6 +175,113 @@ def _title(text: str) -> str:
     return html.unescape(match.group(1)).strip() if match else ""
 
 
+def _is_pdf_url(url: str) -> bool:
+    return urlparse(url).path.lower().endswith(".pdf")
+
+
+def _tool_text(message: dict) -> str:
+    result = message.get("result") or {}
+    content = result.get("content") or []
+    return str(content[0].get("text", "")) if content else ""
+
+
+async def _mcp_call(
+    client: httpx.AsyncClient, payload: dict, session: str = ""
+) -> tuple[dict, httpx.Headers]:
+    headers = {"Content-Type": "application/json"}
+    if session:
+        headers["mcp-session-id"] = session
+    response = await client.post(LIGHTPANDA_URL, json=payload, headers=headers)
+    response.raise_for_status()
+    return response.json(), response.headers
+
+
+async def _lightpanda_render(
+    url: str, deadline: float
+) -> tuple[str, str, str]:
+    """Render a page in the Lightpanda browser. Returns (markdown, title, final_url)."""
+
+    def remaining() -> float:
+        return deadline - time.monotonic()
+
+    async with httpx.AsyncClient(timeout=max(remaining(), 1.0)) as client:
+        _, init_headers = await _mcp_call(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "sparkstack-web-scraper",
+                        "version": "1.0",
+                    },
+                },
+            },
+        )
+        session = init_headers.get("mcp-session-id", "")
+        if not session:
+            raise ValueError("browser did not return a session")
+        try:
+            goto, _ = await _mcp_call(
+                client,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "goto",
+                        "arguments": {
+                            "url": url,
+                            "waitUntil": LIGHTPANDA_WAIT_UNTIL,
+                            "timeout": int(max(remaining(), 1.0) * 800),
+                        },
+                    },
+                },
+                session,
+            )
+            goto_result = goto.get("result") or {}
+            if goto_result.get("isError"):
+                raise ValueError(_tool_text(goto) or "browser navigation failed")
+            info = goto_result.get("structuredContent") or {}
+            status = int(info.get("httpStatus") or 0)
+            if status >= 400:
+                raise ValueError(f"upstream returned HTTP {status}")
+            extracted, _ = await _mcp_call(
+                client,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "markdown",
+                        "arguments": {
+                            "maxBytes": LIGHTPANDA_MAX_BYTES,
+                            "strip": {"shell": True, "clutter": True},
+                        },
+                    },
+                },
+                session,
+            )
+            extracted_result = extracted.get("result") or {}
+            if extracted_result.get("isError"):
+                raise ValueError(_tool_text(extracted) or "browser extraction failed")
+            markdown = _tool_text(extracted)
+            if not markdown.strip():
+                raise ValueError("browser extracted no readable content")
+            return markdown, str(info.get("title") or ""), str(info.get("url") or url)
+        finally:
+            with contextlib.suppress(Exception):
+                await client.request(
+                    "DELETE",
+                    LIGHTPANDA_URL,
+                    headers={"mcp-session-id": session},
+                    timeout=10,
+                )
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -178,14 +292,33 @@ async def health() -> dict[str, str]:
 async def scrape(request: Request, body: ScrapeRequest) -> dict:
     _check_auth(request)
     timeout_ms = min(max(body.timeout or 15000, 5000), 30000)
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    url = body.url.strip()
     try:
-        content_type, raw, final_url = await _fetch(
-            body.url.strip(), timeout_ms / 1000.0
-        )
-        markdown, title = _to_markdown(content_type, raw)
-        if not title and content_type != "application/pdf":
-            html_text = raw.decode("utf-8", errors="replace")
-            title = _title(html_text)
+        _validate_url(url)
+        markdown = ""
+        title = ""
+        final_url = url
+        if not _is_pdf_url(url):
+            budget = deadline - time.monotonic()
+            browser_deadline = time.monotonic() + max(
+                budget * LIGHTPANDA_BUDGET_SHARE, min(budget, 3.0)
+            )
+            try:
+                markdown, title, final_url = await _lightpanda_render(
+                    url, browser_deadline
+                )
+            except Exception:
+                markdown = ""
+        if not markdown:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ValueError("scraper timed out")
+            content_type, raw, final_url = await _fetch(url, remaining)
+            markdown, title = _to_markdown(content_type, raw)
+            if not title and content_type != "application/pdf":
+                html_text = raw.decode("utf-8", errors="replace")
+                title = _title(html_text)
         if not markdown.strip():
             raise ValueError("no readable content extracted")
         return {

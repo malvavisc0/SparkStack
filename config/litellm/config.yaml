@@ -1,13 +1,13 @@
 model_list:
   - model_name: sparkstack-chat
     litellm_params:
-      model: openai/qwen4-35b-a3b
-      api_base: http://host.docker.internal:9193/v1
+      model: openai/aeon4
+      api_base: http://aeon4:8000/v1
       api_key: os.environ/LITELLM_MASTER_KEY
   - model_name: qwen4-35b-a3b
     litellm_params:
-      model: openai/qwen4-35b-a3b
-      api_base: http://host.docker.internal:9193/v1
+      model: openai/aeon4
+      api_base: http://aeon4:8000/v1
       api_key: os.environ/LITELLM_MASTER_KEY
   - model_name: embeddinggemma-2
     litellm_params:

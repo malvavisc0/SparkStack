@@ -30,7 +30,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=\"strata\"}",
+          "expr": "up{job=\"aeon4\"}",
           "instant": true,
           "legendFormat": ""
         }
@@ -101,7 +101,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "llamacpp:predicted_tokens_seconds{service=\"llm-strata\"}",
+          "expr": "rate(vllm:generation_tokens_total{job=\"aeon4\"}[1m])",
           "instant": true
         }
       ],
@@ -153,7 +153,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "llamacpp:prompt_tokens_seconds{service=\"llm-strata\"}",
+          "expr": "rate(vllm:prompt_tokens_by_source_total{job=\"aeon4\",source=\"local_compute\"}[1m])",
           "instant": true
         }
       ],
@@ -206,7 +206,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "llamacpp:requests_deferred{service=\"llm-strata\"}",
+          "expr": "vllm:num_requests_waiting{job=\"aeon4\"}",
           "instant": true
         }
       ],
@@ -316,17 +316,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(llamacpp:tokens_predicted_total{service=\"llm-strata\"}[1m])",
+          "expr": "rate(vllm:generation_tokens_total{job=\"aeon4\"}[1m])",
           "legendFormat": "generated"
         },
         {
           "refId": "B",
-          "expr": "rate(llamacpp:prompt_tokens_total{service=\"llm-strata\"}[1m])",
+          "expr": "rate(vllm:prompt_tokens_by_source_total{job=\"aeon4\",source=\"local_compute\"}[1m])",
           "legendFormat": "prompt"
         },
         {
           "refId": "C",
-          "expr": "rate(llamacpp:prompt_tokens_cached_total{service=\"llm-strata\"}[1m])",
+          "expr": "rate(vllm:prompt_tokens_by_source_total{job=\"aeon4\",source=\"local_cache_hit\"}[1m])",
           "legendFormat": "cache hit"
         }
       ],
@@ -350,7 +350,7 @@
         "placement": "bottom",
         "showLegend": true
       },
-      "description": "Work over time: generated tokens (decode), prompt tokens read (prefill) and prompt tokens served from the conversation cache \u2014 cached hits cost almost nothing and show as fast replies."
+      "description": "Work over time: generated tokens (decode), prompt tokens read (prefill) and prompt tokens served from the prefix cache \u2014 cached hits cost almost nothing and show as fast replies."
     },
     {
       "id": 7,

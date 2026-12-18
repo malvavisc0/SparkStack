@@ -250,7 +250,7 @@ residents:
 | 512×512 two-reference edit | ~20 s |
 
 The first request after the container starts pays a cold model-load cost of
-roughly 12–15 s. With the full stack resident (Strata chat, Whisper, TTS,
+roughly 12–15 s. With the full stack resident (AEON4 chat, Whisper, TTS,
 monitoring) unified-memory pressure makes a 1024×1024 render take about
 13–15 s instead of 8 s; it still completes with several GiB to spare. The BFL
 recipe measured 7.2 s/1 MP for NVFP4 and 10.6 s/1 MP for BF16 on the same kind

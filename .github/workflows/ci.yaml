@@ -1,7 +1,7 @@
 # SparkStack lint/validate CI. Mirrors the local commands:
 #   uvx ruff check --line-length 90 .
 #   docker compose config -q
-#   bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh
+#   bash -n sparkstack.sh scripts/watchdog.sh scripts/aeon-install.sh scripts/compose-profiles.sh
 name: ci
 
 on:
@@ -32,4 +32,4 @@ jobs:
           WEB_SCRAPER_API_KEY: ci-placeholder
           MEILI_MASTER_KEY: ci-placeholder
           GRAFANA_ADMIN_PASSWORD: ci-placeholder
-      - run: bash -n sparkstack.sh scripts/watchdog.sh scripts/strata-install.sh scripts/strata-serve.sh scripts/compose-profiles.sh scripts/backup.sh
+      - run: bash -n sparkstack.sh scripts/watchdog.sh scripts/aeon-install.sh scripts/compose-profiles.sh scripts/backup.sh

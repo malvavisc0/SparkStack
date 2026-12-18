@@ -189,7 +189,7 @@ def check_chat(
         started = time.monotonic()
         try:
             payload = {
-                "model": "qwen4-35b-a3b",
+                "model": "aeon4",
                 "messages": [{"role": "user", "content": case["prompt"]}],
                 "max_tokens": 32,
                 "temperature": 0,

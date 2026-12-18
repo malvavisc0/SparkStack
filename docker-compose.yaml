@@ -10,12 +10,23 @@ networks:
   # Prometheus, Grafana or the gateway.
   tunnel:
     name: sparkstack-tunnel
+  # Dedicated bridge for the Lightpanda browser. Its MCP server only accepts
+  # IP-literal (or localhost) Host headers — a DNS-rebinding guard — so
+  # clients address it by the static IP below. The browser stays off the
+  # `sparkstack` network and runs with --block-private-networks, so rendered
+  # pages can reach the public internet but never internal services.
+  browser:
+    name: sparkstack-browser
+    ipam:
+      config:
+        - subnet: 10.254.251.0/24
 
 volumes:
   dozzle_data: {}
   meili_data: {}
   prometheus_data: {}
   grafana_data: {}
+  docling_cache: {}
 
 x-gpu: &gpu
   # Every GPU service merges this anchor; dozzle does not. The label feeds
@@ -44,8 +55,70 @@ x-llama-service: &llama-service
   <<: *gpu
 
 services:
-  # Chat + vision is NOT a container: Strata serves Qwen4-35B-A3B on the
-  # host at :9193 (profile `llm` in sparkstack.sh; install: scripts/strata-install.sh).
+  # Chat + vision: AEON4-35B-A3B-LIBERATED-NVFP4 on AEON's sm121 vLLM image.
+  # Profile `llm`, :9193 (mapped to container 8000); install: scripts/aeon-install.sh.
+  aeon4:
+    profiles: ["llm"]
+    image: ${AEON_IMAGE:-ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-15-v0.35.0-omni-dflash2-ngram-disk-qwen4-sm121-slim-attnin-lmfp8}
+    ports: ["9193:8000"]
+    volumes:
+      - ./models/aeon/AEON4-35B-A3B-LIBERATED-NVFP4:/model:ro
+      - ./models/aeon/Qwen4-35B-A3B-DFlash2:/draft:ro
+    environment:
+      AEON_DRAFT_LMHEAD_FP8: "1"
+      AEON_TARGET_LMHEAD_FP8: "1"
+      AEON_PLE_FILE_DIR: ""
+    ipc: host
+    shm_size: "16gb"
+    networks: [sparkstack]
+    entrypoint: ["vllm"]
+    command:
+      - serve
+      - /model
+      - --served-model-name
+      - aeon4
+      - qwen4-35b-a3b
+      - --api-key
+      - ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      - --trust-remote-code
+      - --gpu-memory-utilization
+      - "0.55"
+      - --max-model-len
+      - "524288"
+      - --max-num-seqs
+      - "32"
+      - --max-num-batched-tokens
+      - "16384"
+      - --enable-prefix-caching
+      - --moe-backend
+      - flashinfer_cutlass
+      - --reasoning-parser
+      - qwen4
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen4
+      - --override-generation-config
+      - '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --async-scheduling
+      - --block-size
+      - "2304"
+      - --engram-config
+      - '{"disk_offload": true}'
+      - --speculative-config
+      - '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+    restart: unless-stopped
+    <<: *gpu
+
   d1-decide:
     profiles: ["utility"]
     <<: *llama-service
@@ -222,12 +295,10 @@ services:
   status:
     # no shell in the gatus image → no CMD healthcheck; the dashboard's own cards
     # show every service's health, so gatus-health-via-gatus would be circular.
-    # The chat card reaches Strata on the host via host-gateway.
     image: twinproduction/gatus:v5.38.0
     profiles: ["status"]
     labels: ["sparkstack=true"]   # visible in dozzle (see x-gpu note)
-    networks: [sparkstack]
-    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [sparkstack, browser]
     ports: ["9190:8080"]
     volumes: ["./config/gatus/config.yaml:/config/config.yaml:ro"]
     environment:
@@ -268,12 +339,9 @@ services:
     labels: ["sparkstack=true"]
     image: prom/prometheus:v3.17.0
     networks: [sparkstack]
-    # Strata runs on the host (not a container); host-gateway reaches its :9193.
-    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["9199:9090"]
     volumes:
       - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./data/prometheus/strata_token:/etc/prometheus/strata_token:ro
       - prometheus_data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -396,7 +464,7 @@ services:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: registry.librechat.ai/librechat-ai/librechat:latest
-    networks: [sparkstack, code, tunnel]
+    networks: [sparkstack, code, tunnel, browser]
     depends_on:
       librechat-db:
         condition: service_healthy
@@ -407,6 +475,10 @@ services:
       searxng:
         condition: service_started
       web-scraper:
+        condition: service_started
+      lightpanda:
+        condition: service_started
+      docling:
         condition: service_started
       code-interpreter:
         condition: service_started
@@ -451,7 +523,6 @@ services:
       NO_INDEX: "true"
     volumes:
       - ./config/librechat/librechat.yaml:/app/librechat.yaml:ro
-      - ./config/librechat/web_fetch_mcp.mjs:/app/web_fetch_mcp.mjs:ro
       - ./data/librechat/uploads:/app/uploads
       - ./data/librechat/images:/app/client/public/images
       - ./data/librechat/logs:/app/logs
@@ -501,6 +572,65 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  lightpanda:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    # Lightpanda headless browser serving its MCP server over HTTP. Powers
+    # browser-rendered page extraction for web-scraper and the LibreChat
+    # `lightpanda` MCP. Internal only — nothing published on the host. The
+    # static IP is what clients use in URLs (see the browser network note).
+    image: lightpanda/browser:latest
+    networks:
+      browser:
+        ipv4_address: 10.254.251.10
+    command:
+      - lightpanda
+      - mcp
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "9223"
+      # Keep tool definitions lean in the client's context. Not a sandbox.
+      - --tools
+      - goto,markdown,html,links,tree,structuredData,evaluate,click,fill,waitForState,findElement,acceptCookies
+      # No requests to private/internal addresses, even via redirect hops.
+      - --block-private-networks
+      - --user-agent-suffix
+      - SparkStackResearch/1.0
+    healthcheck:
+      # The image has no curl/wget; bash /dev/tcp proves the MCP port is up.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9223"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  docling:
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    # IBM Docling document parser, serving the official docling-mcp over
+    # streamable HTTP (built into the docling-serve image). Model-based
+    # PDF/DOCX extraction with layout, tables and OCR for the LibreChat
+    # `docling` MCP; web-scraper keeps fast pypdf text for web-search
+    # snippets. Internal only — nothing published on the host. On the
+    # `browser` network: its URL fetcher must not reach internal services.
+    image: quay.io/docling-project/docling-serve:latest
+    entrypoint: ["/opt/app-root/bin/docling-mcp-server"]
+    command: ["--host", "0.0.0.0", "--port", "8000", "conversion", "generation"]
+    networks: [browser]
+    environment:
+      DOCLING_MCP_CONVERSION_MODE: local
+    volumes:
+      - docling_cache:/opt/app-root/src/.cache
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
   web-scraper:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
@@ -508,9 +638,13 @@ services:
       context: .
       dockerfile: docker/web-scraper/Dockerfile
     image: sparkstack-web-scraper:latest
-    networks: [sparkstack]
+    networks: [sparkstack, browser]
+    depends_on:
+      lightpanda:
+        condition: service_started
     environment:
       SCRAPER_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
+      LIGHTPANDA_MCP_URL: http://10.254.251.10:9223/mcp
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
       interval: 30s

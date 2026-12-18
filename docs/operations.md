@@ -23,7 +23,7 @@ that were already running.
 
 ## Profiles
 
-The ship set is `llm` (Strata chat on the host), `utility`, `status`, `audio`
+The ship set is `llm` (AEON4 chat + vision in the `aeon4` container), `utility`, `status`, `audio`
 (WhisperX, Nemotron diarization, ZONOS3 TTS) and `apps` (gateway, LibreChat,
 web search, RAG and code sandbox); `vision` is the cold profile started on
 demand. The optional `tunnel` profile runs a Cloudflare Tunnel connector that
@@ -48,34 +48,33 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 - The first `up` starts audio too: WhisperX downloads its model on first start,
   then later starts are faster. ZONOS3-Mini TTS starts in seconds, runs on CPU
   (~1.85 GB RAM, no GPU memory), and has no CUDA graph warmup.
-- The first `up llm` loads the Qwen4-35B-A3B model and its engine checks; later
-  starts are much faster. The chat service is a host process (Strata profile
-  `sparkstack`), not a container: `strata runtime status --profile sparkstack`
-  inspects it. It is installed from `models/strata/` as `qwen4-35b-a3b-ud-q4_k_xl`
-  (`UD-Q4_K_XL`); LiteLLM serves it under the aliases `qwen4-35b-a3b` and
-  `sparkstack-chat`.
+- The first `up llm` starts the `aeon4` container and loads
+  AEON4-35B-A3B-LIBERATED-NVFP4; the first load takes about 3 minutes. Check it
+  with `./sparkstack.sh logs aeon4` or `docker compose --profile llm ps`.
+  `scripts/aeon-install.sh` downloads the pinned model and DFlash2 drafter into
+  `models/aeon/`; revisions are pinned by `AEON4_REV` and `DRAFT_REV` in `.env`,
+  and the serving image by `AEON_IMAGE`. LiteLLM serves the container as
+  `sparkstack-chat` and `qwen4-35b-a3b` (direct `:9193` also accepts `aeon4`
+  and `qwen4-35b-a3b`).
 - Do not cold-boot two heavy services at once. Concurrent cold loads (for
   example the ComfyUI image service while the chat model loads) can wedge GB10's
   unified memory. Run `up`, then `test`, in that order.
-- Qwen4-35B-A3B has much faster prompt prefill than the previous 125B model
-  and keeps all experts in the GPU cache; repeated prompts hit the parked
-  conversation cache and return in well under a second.
-- The Strata terminal, engine and model are pinned by `STRATA_REF` in `.env`
-  (release tag or `latest`); `scripts/strata-install.sh` installs or updates
-  them and points the `sparkstack` profile at the Qwen4 run config. The
-  parked-conversation cache in the unified pool is capped by
-  `STRATA_CONVERSATION_CACHE_MIB` (default 4096 MiB; `0` disables parking;
-  raise it only with memory headroom). Concurrent chat slots are controlled by
-  `STRATA_PARALLEL` (default 2; at the default 384K context two slots take ~9 GiB,
-  four slots ~18 GiB; see [chat-api.md](chat-api.md#concurrency-and-cache)). Context
-  size is controlled by `STRATA_CONTEXT` (default 393216 with YaRN scaling;
-  native trained context is 262144). Benchmark evidence from `strata bench`
-  lands in `data/strata-bench-*`.
+- AEON4 runs with `--gpu-memory-utilization 0.55` so the rest of the stack fits
+  alongside it: vLLM reserves ~66.9 GiB (29 GiB weights + ~33.5 GiB KV cache,
+  1.43M tokens, 2.73x full 512K requests). `--max-model-len` is `524288` and
+  `--enable-prefix-caching` keeps prompt blocks for multi-turn agent threads;
+  a 100K-token first turn prefills in ~20 s and a follow-up with 10K new tokens
+  takes ~2.4 s. Change context or memory utilization in the `aeon4` command in
+  `docker-compose.yaml`, then run `./sparkstack.sh up llm`.
+- Qwen4-35B-A3B native context is 256K; the model config supports up to 1M
+  positions, and this stack tests and serves 512K. Spot-check long documents
+  for degradation beyond the trained window.
 
 ## Start on boot
 
-Docker containers with a restart policy come back after a reboot, but the host
-Strata process does not. Install the boot unit once (or again, if it was missed):
+Docker containers have `restart: unless-stopped`, so they come back after a
+reboot. Install the boot unit once (or again, if it was missed) to start the
+whole ship set explicitly at boot:
 
 ```bash
 ./sparkstack.sh persist
@@ -88,18 +87,19 @@ it. It is idempotent; re-run it after enabling the tunnel or changing the token
 so the boot unit picks it up; `./sparkstack.sh persist --print` shows the unit
 without installing it. Vision stays cold and is not started automatically.
 
-The tuning settings are already persistent: `scripts/strata-install.sh` applies
-`STRATA_CONVERSATION_CACHE_MIB` to the Qwen4 run config on every install and
-sets the profile's `parallel` from `STRATA_PARALLEL` (default 2). An existing
-install that missed a tuning change can re-run `scripts/strata-install.sh` after
-stopping chat, or apply it directly with `strata profile set`.
+The serving settings live in the `aeon4` service definition in
+`docker-compose.yaml` (context, KV utilization, speculative decoding, DFlash2
+schedule); edit and recreate the service with `./sparkstack.sh up llm`. Model
+and image pins live in `.env` (`AEON4_REV`, `DRAFT_REV`, `AEON_IMAGE`) and are
+applied by `scripts/aeon-install.sh` and compose.
 
 ## Watchdog
 
-On unified memory an overrun does not error; it freezes the machine. The chat
-model is the memory anchor (~43–48 GB resident); if available memory drops below
-3 GiB the watchdog sheds `vision` first, then `audio`, and stops the chat model
-last — the small services (utility, status) are left alone.
+On unified memory an overrun does not error; it freezes the machine. The AEON4
+chat container is the memory anchor (reserves 66.9 GiB at utilization 0.55); if
+available memory drops below 3 GiB the watchdog sheds `vision` first, then
+`audio`, and stops the chat container last — the small services (utility,
+status) are left alone.
 
 One-time setup:
 
@@ -125,13 +125,13 @@ The log is written to `data/watchdog.log`.
   real traffic starts warm.
 - **Machine feels starved during a 4K image run** — the watchdog stops `vision`
   automatically below 3 GiB available; check `data/watchdog.log`.
-- **Chat service will not start** — Strata must be installed first
-  (`scripts/strata-install.sh`, pinned by `STRATA_REF`); `strata runtime status
-  --profile sparkstack` shows the owned instance. A prompt larger than the
-  384K window is rejected with HTTP 400 by design.
-- **`download llm` exits 7** — the Strata engine update was skipped because chat
-  is loaded. Stop it with `strata runtime stop --profile sparkstack`, then
-  re-run; the installer refuses to pair a new model with the old engine.
+- **Chat service will not start** — check `./sparkstack.sh logs aeon4`; confirm
+  `models/aeon/` contains the pinned model and DFlash2 drafter
+  (`./sparkstack.sh download llm` resumes downloads). First start takes about
+  3 minutes; prompts larger than 512K are rejected with HTTP 400 by design.
+- **Chat is slow on the first turn** — the first load and cold long-context
+  prefill are expensive; subsequent turns reuse vLLM's prefix cache. Check
+  `docker stats sparkstack-aeon4-1` and Prometheus `vllm:kv_cache_usage_perc`.
 - **WhisperX speaker labels fail** — check `nemotron-diarizer` health/logs and
   the response's `diarization_backend`. The default Nemotron model is ungated
   and loads from `models/nemotron-diarization/`; if it fails, WhisperX falls
@@ -143,8 +143,9 @@ The log is written to `data/watchdog.log`.
 
 The `apps` profile adds the authenticated gateway (`litellm`, Postgres
 `litellm-db`), the team web UI (`librechat`, MongoDB `librechat-db`), RAG
-services (`vectordb` pgvector, `rag_api`, `rag-rerank`) and self-hosted web
-search (`searxng`, `web-scraper`). It is
+services (`vectordb` pgvector, `rag_api`, `rag-rerank`), self-hosted web
+search (`searxng`, `lightpanda`, `web-scraper`) and document parsing
+(`docling`). It is
 included in the default `up` set and covered by `./sparkstack.sh test`. See
 [apps.md](apps.md) for keys, endpoints, registration, data paths and caveats.
 To publish only LibreChat outside the LAN, add the optional `tunnel` profile

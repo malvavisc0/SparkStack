@@ -6,9 +6,9 @@
 # deliberate, this is a live dashboard, not an SLA history. To persist, add:
 #   storage: { type: sqlite, path: /data/data.db }  (+ a volume for /data)
 endpoints:
-  - name: llm-strata
+  - name: aeon4
     group: apis
-    url: "http://host.docker.internal:9193/health"
+    url: "http://aeon4:8000/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
@@ -96,6 +96,20 @@ endpoints:
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
+
+  - name: Lightpanda
+    group: apis
+    url: "tcp://10.254.251.10:9223"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[CONNECTED] == true"]
+
+  - name: Docling
+    group: apis
+    url: "tcp://docling:8000"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[CONNECTED] == true"]
 
   - name: Meilisearch
     group: apis

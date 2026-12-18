@@ -5,11 +5,12 @@
 
 compose_services_for() {
   case "$1" in
+    llm)     echo "aeon4" ;;
     vision)  echo "image-flux3" ;;
     audio)   echo "whisper-x nemotron-diarizer tts-zonos3 tts-api" ;;
     utility) echo "d1-decide embeddings reranker" ;;
     status)  echo "status dozzle prometheus grafana node-exporter gpu-exporter" ;;
-    apps)    echo "litellm litellm-db librechat librechat-db meilisearch code-interpreter vectordb rag_api rag-rerank searxng web-scraper" ;;
+    apps)    echo "litellm litellm-db librechat librechat-db meilisearch code-interpreter vectordb rag_api rag-rerank searxng lightpanda docling web-scraper" ;;
     tunnel)  echo "cloudflared" ;;
     tools)   echo "tools" ;;
     *) return 1 ;;

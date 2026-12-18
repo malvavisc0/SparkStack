@@ -12,22 +12,20 @@
 #     otherwise thrash. Utility and status are never touched.
 #   - append every action to ./data/watchdog.log
 #
-# The chat model (Strata / Qwen4-35B-A3B, ~43 GiB model+cache) is the memory anchor;
-# vision is the cold profile, audio ships warm by default but is still shed after
-# vision under pressure. This only fires when something outside the plan is
-# eating memory.
+# The AEON4 chat container (`llm` profile) is the memory anchor; vision is the
+# cold profile, audio ships warm by default but is still shed after vision under
+# pressure. This only fires when something outside the plan is eating memory.
 set -euo pipefail
 
 COMPOSE_DIR="${SPARKSTACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-# Systemd runs this as root, but Strata and Docker belong to the stack owner.
-# Re-exec as that user so $HOME/.local/bin/strata and the runtime state match.
+# Systemd runs this as root, but Docker belongs to the stack owner.
+# Re-exec as that user so compose state matches.
 if [ "$(id -u)" -eq 0 ]; then
   owner="$(stat -c %U "$COMPOSE_DIR")"
   if [ "$owner" != "root" ]; then
     self="$(readlink -f "$0")"
     home="$(getent passwd "$owner" | cut -d: -f6)"
     envs=(HOME="$home" SPARKSTACK_DIR="$COMPOSE_DIR")
-    [ -n "${STRATA_BIN:-}" ] && envs+=(STRATA_BIN="$STRATA_BIN")
     [ -n "${SPARKSTACK_MIN_MB:-}" ] && envs+=(SPARKSTACK_MIN_MB="$SPARKSTACK_MIN_MB")
     exec runuser -u "$owner" -- env "${envs[@]}" /bin/bash "$self" "$@"
   fi
@@ -38,8 +36,6 @@ cd "$COMPOSE_DIR"
 THRESHOLD_MB="${SPARKSTACK_MIN_MB:-3072}"   # 3 GiB
 LOG="$COMPOSE_DIR/data/watchdog.log"
 mkdir -p "$(dirname "$LOG")"
-
-STRATA_BIN="${STRATA_BIN:-$HOME/.local/bin/strata}"
 
 # The compose file fail-fasts on a missing HF_TOKEN (${HF_TOKEN:?}); the watchdog must
 # still be able to stop services when .env is absent or incomplete, so provide a dummy.
@@ -60,13 +56,10 @@ if profile_running vision; then
 elif profile_running audio; then
   echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> docker compose --profile audio stop" >>"$LOG"
   docker compose --profile audio stop
-elif curl -fsS -m 3 http://localhost:9193/health >/dev/null 2>&1; then
+elif profile_running llm; then
   # Last resort: the chat model. Stopping this is better than an OOM kill.
-  echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> strata runtime stop (chat shed last)" >>"$LOG"
-  "$STRATA_BIN" runtime stop --profile sparkstack >>"$LOG" 2>&1 || {
-    echo "$ts strata runtime stop failed via $STRATA_BIN" >>"$LOG"
-    exit 1
-  }
+  echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> docker compose --profile llm stop (chat shed last)" >>"$LOG"
+  docker compose --profile llm stop
 else
   echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -- no heavy profile running" >>"$LOG"
 fi

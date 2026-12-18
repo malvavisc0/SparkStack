@@ -9,7 +9,9 @@ The `apps` profile runs the authenticated front door and team UI:
 | `librechat` | `3080` | LibreChat team chat UI backed by the LiteLLM gateway |
 | `librechat-db` | internal | MongoDB 7 for LibreChat users/conversations/files |
 | `searxng` | internal | Self-hosted metasearch for LibreChat web search |
-| `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs (HTML and PDF, up to 20 MB) |
+| `lightpanda` | internal | Lightpanda headless-browser MCP server (streamable HTTP on the `browser` network's static IP `10.254.251.10:9223`): rendered page reads (`markdown`), links/structure tools, form interaction |
+| `docling` | internal | IBM Docling parser behind the official `docling-mcp` (streamable HTTP on `docling:8000`): model-based PDF/DOCX extraction with tables, layout and OCR |
+| `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs (browser-rendered HTML via Lightpanda with a static fallback, PDF up to 20 MB) |
 | `meilisearch` | internal | Meilisearch 1.60.1 for full-text conversation/message search (indexed from MongoDB on startup) |
 | `code-interpreter` | internal | Sandboxed Python 3.12/bash execution (numpy, pandas, matplotlib, openpyxl, jq) with artifact upload/download |
 | `vectordb` | internal | pgvector Postgres for LibreChat RAG embeddings |
@@ -26,7 +28,7 @@ optional `tunnel` profile — see
 
 | Gateway route | Model / upstream | Notes |
 |---|---|---|
-| `POST /v1/chat/completions` | `sparkstack-chat`, `qwen4-35b-a3b` | Strata chat + vision (Qwen4-35B-A3B); both names route to the same backend |
+| `POST /v1/chat/completions` | `sparkstack-chat`, `qwen4-35b-a3b` | AEON4 chat + vision (AEON4-35B-A3B-LIBERATED-NVFP4 on vLLM); both names route to the same backend (`aeon4`) |
 | `POST /v1/embeddings` | `embeddinggemma-2` | Apply task prefixes client-side (see embeddings guide) |
 | `POST /v1/images/generations` | `sparkstack-image` | OpenAI image generation; prompt, size, n, quality |
 | `POST /v1/images/edits` | `sparkstack-image` | OpenAI multipart reference edits |
@@ -51,10 +53,9 @@ key can use the pass-through routes in this open-source setup.
 There is one shared key now: **`LITELLM_MASTER_KEY`** in `.env`. `LLM_API_KEY`
 has been removed. `LITELLM_MASTER_KEY` is used everywhere:
 
-- LiteLLM gateway admin key and the key LiteLLM injects when calling Strata
-  chat (`:9193`);
-- direct Strata chat bearer token (`:9193/v1/chat/completions` and `/metrics`);
-- Prometheus scrape token (`data/prometheus/strata_token`);
+- LiteLLM gateway admin key and the key LiteLLM injects when calling the
+  AEON4 chat container (`:9193`);
+- direct AEON4 chat bearer token (`:9193/v1/chat/completions` and `/v1/models`);
 - LibreChat server-side key;
 - default key for the bundled CLI clients when `SPARKSTACK_API_KEY` is not set.
 
@@ -151,11 +152,11 @@ own local accounts; they never see a gateway key.
 ### What LibreChat can use now
 
 - **Chat:** the SparkStack custom endpoint talks to `sparkstack-chat` through
-  LiteLLM, with Qwen4's default `high` thinking effort unless
+  LiteLLM, with AEON4's default `high` thinking effort unless
   `chat_template_kwargs` changes or disables it.
   LibreChat's custom endpoint `tokenConfig` and both model presets set
-  `maxContextTokens: 393216`; without that override LibreChat falls back to its
-  built-in 32K context budget even though Strata is configured for 384K.
+  `maxContextTokens: 524288`; without that override LibreChat falls back to its
+  built-in 32K context budget even though AEON4 is configured for 512K.
   Both presets also set `executeCode: true`. Code execution talks to the
   internal `code-interpreter` service (`LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000`):
   Python 3.12 with numpy/pandas/matplotlib/openpyxl, bash and jq, non-root
@@ -171,11 +172,15 @@ own local accounts; they never see a gateway key.
   and **SparkStack Chat**. Both presets pre-enable file search, code execution,
   memory, ask-user-question, background execution and artifacts; SparkStack
   Chat also carries four conversation starters. The research preset is configured in
-  `config/librechat/librechat.yaml` with `webSearch: true`, the local `webfetch`
-  MCP server (`fetch_url`) and a `promptPrefix` that requires fact-checking,
+  `config/librechat/librechat.yaml` with `webSearch: true`, the `lightpanda`
+  browser MCP server, the `docling` document-parsing MCP server (model-based
+  PDF/DOCX extraction with tables, layout and OCR) and a `promptPrefix` that requires fact-checking,
   inline citations, human-readable prose and no unvisited URLs. The agent uses
-  `web_search` (SearXNG + `web-scraper`) to find sources and `fetch_url` to open
-  a specific URL directly (including links supplied by the user); the isolated
+  `web_search` (SearXNG + `web-scraper`) to find sources, the lightpanda
+  `markdown` tool to open and read a specific URL directly (including links
+  supplied by the user), and the docling convert/export tools for PDF
+  documents (including arXiv
+  paper URLs); the isolated
   code sandbox has no internet and the prompt tells the agent not to use
   `bash_tool` for web access. Web search uses the local `searxng` instance plus
   `web-scraper` by default, both internal to the `apps` network; compose pins
@@ -284,7 +289,7 @@ Caveats:
   for LibreChat (or optional Tavily via env), prefixed RAG embeddings, long-form
   streaming TTS, sandboxed code execution (`code-interpreter`), conversation
   search (`meilisearch`), and the default Research / Chat model presets with
-  384K context and full default tool set.
+  512K context and full default tool set.
 - **Not modelled as first-class LiteLLM models:** decisions and full WhisperX
   `/transcribe` are pass-through routes; image native jobs use two pass-through
   routes; TTS uses the native LiteLLM audio speech handler backed by the
@@ -329,15 +334,18 @@ Caveats:
 - **LibreChat shows no model** — check `docker logs sparkstack-librechat-1`,
   LiteLLM health on `:4000`, and `registrationEnabled` in `/api/config`.
 - **Web search fails or returns no results** — check the logs for `searxng`
-  and `web-scraper`; both must be healthy in the `apps` profile. The local
+  and `web-scraper`; both must be healthy in the `apps` profile (and
+  `lightpanda` for JavaScript-rendered pages; `web-scraper` falls back to a
+  static fetcher when it is down). The local
   provider is pinned by compose (`LIBRECHAT_WEB_SEARCH_PROVIDER=searxng` and
   `LIBRECHAT_WEB_SEARCH_SCRAPER=firecrawl`); if a user previously saved a
   different web-search provider in the UI, the env pin overrides it (delete
   the stale `web_search` `pluginauths` rows if needed). With Tavily, confirm
   `TAVILY_API_KEY` is set and both selection vars equal `tavily`, then restart
-  LibreChat. For a direct URL, the Research preset's `fetch_url` MCP tool
-  calls the local page reader (HTML pages and PDFs — arXiv paper URLs work
-  directly; scanned/image-only PDFs report no extractable text); the code
+  LibreChat. For a direct URL, the Research preset's lightpanda `markdown`
+  tool opens browser-rendered pages and the docling
+  tools parse PDF documents (arXiv paper URLs work
+  directly, including scanned PDFs via OCR); the code
   sandbox is intentionally offline. A
   research answer must cite only URLs the search/fetch tools actually opened.
 - **Conversation search is disabled or empty** — verify `meilisearch` is
