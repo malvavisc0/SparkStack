@@ -83,9 +83,42 @@
     });
   }
 
+  /* Mobile navigation: disclosure button with outside-click and Escape close. */
+  function initNav(button, nav) {
+    const setOpen = (open) => {
+      button.setAttribute('aria-expanded', String(open));
+      nav.classList.toggle('is-open', open);
+    };
+    const isOpen = () => button.getAttribute('aria-expanded') === 'true';
+
+    button.addEventListener('click', () => setOpen(!isOpen()));
+    nav.addEventListener('click', (event) => {
+      if (event.target.closest('a')) setOpen(false);
+    });
+    document.addEventListener('click', (event) => {
+      if (!isOpen()) return;
+      if (button.contains(event.target) || nav.contains(event.target)) return;
+      setOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !isOpen()) return;
+      setOpen(false);
+      button.focus();
+    });
+
+    const media = window.matchMedia('(max-width: 62rem)');
+    media.addEventListener('change', (event) => {
+      if (!event.matches) setOpen(false);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.budget').forEach(initBudget);
     document.querySelectorAll('[data-tabs]').forEach(initTabs);
     document.querySelectorAll('.copy').forEach(initCopy);
+
+    const navToggle = document.querySelector('.nav-toggle');
+    const siteNav = document.getElementById('site-nav');
+    if (navToggle && siteNav) initNav(navToggle, siteNav);
   });
 })();
