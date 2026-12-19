@@ -682,6 +682,9 @@ html:not(.js) .needs-js,
   display: grid;
   gap: 0.85rem;
 }
+.arch__tier--1 {
+  grid-template-columns: minmax(0, 1fr);
+}
 .arch__tier--2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -1121,6 +1124,9 @@ html:not(.js) .needs-js,
 .budget__note {
   color: var(--ink-2);
   font-size: 0.82rem;
+}
+.budget__note--hint {
+  flex-basis: 100%;
 }
 .budget__dash {
   display: inline-block;
@@ -1854,6 +1860,7 @@ html:not(.js) .term__panel + .term__panel {
   .bench__note {
     text-align: left;
   }
+  .arch__tier--1,
   .arch__tier--2,
   .arch__tier--3 {
     grid-template-columns: minmax(0, 1fr);
