@@ -432,7 +432,9 @@ services:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: ghcr.io/berriai/litellm:main-stable
-    networks: [sparkstack]
+    # `tunnel` lets the optional Cloudflare connector reach the gateway on a
+    # dedicated public hostname; the root hostname stays LibreChat-only.
+    networks: [sparkstack, tunnel]
     depends_on:
       litellm-db:
         condition: service_healthy
@@ -544,12 +546,15 @@ services:
     profiles: ["tunnel"]
     labels: ["sparkstack=true"]
     image: cloudflare/cloudflared:2026.12.2
-    # Dedicated bridge shared with LibreChat only (see the tunnel network).
+    # Dedicated bridge shared with LibreChat and, when enabled, the LiteLLM
+    # gateway (see the tunnel network).
     networks: [tunnel]
     # Named tunnel + connector token from the Cloudflare Zero Trust dashboard.
-    # The dashboard ingress points the public hostname at http://librechat:3080;
-    # keep it there — never route :4000, the 919x ports, Grafana or Dozzle
-    # through it. Outbound-only: nothing is port-forwarded or opened on the LAN.
+    # The root public hostname stays on http://librechat:3080. If you enable
+    # remote API access, point a separate hostname at http://litellm:4000;
+    # never put LiteLLM on the root hostname (LibreChat owns / and /api/),
+    # and never route the 919x ports, Grafana or Dozzle through it.
+    # Outbound-only: nothing is port-forwarded or opened on the LAN.
     # The token goes through TUNNEL_TOKEN (not argv) and defaults empty so every
     # non-tunnel compose command still interpolates; `sparkstack.sh up tunnel`
     # validates it before starting.

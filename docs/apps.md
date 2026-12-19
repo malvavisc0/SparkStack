@@ -273,9 +273,12 @@ Caveats:
 
 - Registration is enabled by default (`ALLOW_REGISTRATION=true`). Set it to
   `false` in `docker-compose.yaml` after creating accounts, or put Cloudflare
-  Access in front of the hostname, before sharing the URL. Never add tunnel ingress for `:4000`, the
-  919x ports, Grafana (`:9200`) or Dozzle (`:9197`): the 919x ports skip the
-  gateway's auth entirely, and Dozzle has root-equivalent Docker control.
+  Access in front of the hostname, before sharing the URL. Do not put LiteLLM
+  on the root hostname: LibreChat owns `/` and `/api/`, so a `/api/*` route
+  would break LibreChat's own API calls. Use a separate API hostname (or a
+  non-colliding path with a rewrite) for `:4000`. Never add tunnel ingress for
+  the 919x ports, Grafana (`:9200`) or Dozzle (`:9197`): the 919x ports skip
+  the gateway's auth entirely, and Dozzle has root-equivalent Docker control.
 - Cloudflare's free plan supports SSE/WebSocket streaming (chat tokens and TTS
   audio) but caps uploads at 100 MB at the edge.
 - TLS terminates at Cloudflare; the hop from `cloudflared` to `librechat` stays
@@ -300,7 +303,9 @@ Caveats:
   only entry point.
 - TLS is intentionally absent; do not expose `:4000`/`:3080` beyond the LAN
   until a TLS terminator/reverse proxy is added. The `tunnel` profile is the
-  exception: Cloudflare terminates TLS for the LibreChat hostname only.
+  exception: Cloudflare terminates TLS for the LibreChat hostname and, if
+  enabled, a separate LiteLLM API hostname. The hop from `cloudflared` to the
+  backend stays plain HTTP on the private compose network.
 - LiteLLM records usage/key data in Postgres; the backup script dumps it with
   `pg_dump`. To make spend budgets effectful on local models, configure
   `model_info` per-token costs in `config/litellm/config.yaml`.

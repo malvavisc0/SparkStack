@@ -174,8 +174,10 @@ AEON4 chat (`:9193`) and LibreChat; `LLM_API_KEY` was removed. Virtual keys
 configured yet, Dozzle can
 control Docker and Grafana allows anonymous viewing — keep 919x/9200/4000/3080
 on a trusted LAN and do not port-forward them. For remote access, the optional
-`tunnel` profile publishes only LibreChat through a Cloudflare Tunnel
-(outbound-only, TLS at Cloudflare's edge). See [security.md](docs/security.md)
+`tunnel` profile publishes LibreChat on its root hostname through a Cloudflare
+Tunnel (outbound-only, TLS at Cloudflare's edge) and, only if you enable it,
+LiteLLM on a separate API hostname; do not put LiteLLM on the root hostname
+because LibreChat owns `/` and `/api/`. See [security.md](docs/security.md)
 and [apps.md](docs/apps.md).
 
 ## Documentation

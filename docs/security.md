@@ -57,11 +57,12 @@ internet.
 
 The safe deployment is a private LAN, a firewall, or a VPN. For remote access,
 the supported path is the optional `tunnel` profile: a Cloudflare Tunnel
-connector that is outbound-only, shares a dedicated bridge with LibreChat only,
-and publishes just `http://librechat:3080`.
-LibreChat still enforces its own user accounts, but registration is enabled by
-default — set `ALLOW_REGISTRATION=false` in `docker-compose.yaml` after creating
-accounts or gate the hostname with Cloudflare Access. Do not add tunnel ingress
-for `:4000`, the 919x ports, Prometheus, Grafana or Dozzle, and do not
-port-forward them. TLS for the gateway/UI on the LAN is a planned add-on; until
-then do not expose `:4000` or `:3080` beyond the trusted LAN without the tunnel.
+connector that is outbound-only, shares a dedicated bridge with LibreChat and,
+for remote API access, LiteLLM. It publishes `http://librechat:3080` on the root
+hostname and, only if you enable it, `http://litellm:4000` on a separate API
+hostname. Do not put LiteLLM on the root hostname — LibreChat owns `/` and
+`/api/` — and do not add ingress for the 919x ports, Prometheus, Grafana or
+Dozzle, and do not port-forward them. If you expose `:4000`, put Cloudflare
+Access in front and use per-key limits; TLS for the gateway/UI on the LAN is a
+planned add-on, so until then do not expose `:4000` or `:3080` beyond the
+trusted LAN without the tunnel.
