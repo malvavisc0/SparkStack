@@ -43,6 +43,11 @@ docker compose --profile tools run --rm tools hf download <repo> --local-dir /mo
 ./sparkstack.sh up apps tunnel  # LibreChat + optional Cloudflare Tunnel
 ```
 
+`./sparkstack.sh up llm utility status` is the lean **Direct APIs (919x)** set: it
+serves the models on their direct 919x ports only. The LiteLLM gateway on `:4000`
+belongs to the `apps` profile, so it requires `apps` (for example
+`./sparkstack.sh up llm utility status apps`).
+
 ## Startup and caches
 
 - The first `up` starts audio too: WhisperX downloads its model on first start,
