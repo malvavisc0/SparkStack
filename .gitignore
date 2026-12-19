@@ -5,3 +5,4 @@ vendor/
 .ruff_cache/
 __pycache__/
 *.log
+.vscode/

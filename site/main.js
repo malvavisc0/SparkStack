@@ -7,8 +7,8 @@
   // styles.css can tell a scripted document (.js) from a plain one.
   document.documentElement.classList.add('js');
 
-  /* 128 GB budget: "ship set" <-> "+ images" (the vision profile). The numbers
-     live in the HTML (data-ship / data-all); CSS reacts to data-state on the figure. */
+  /* 128 GB budget: "lean" <-> "ship" <-> "all" (+ images). The numbers
+     live in the HTML (data-lean / data-ship / data-all); CSS reacts to data-state on the figure. */
   function initBudget(figure) {
     const buttons = figure.querySelectorAll('.budget__toggle button');
     const swaps = figure.querySelectorAll('.js-swap');
