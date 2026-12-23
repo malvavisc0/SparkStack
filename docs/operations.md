@@ -157,7 +157,10 @@ The `apps` profile adds the authenticated gateway (`litellm`, Postgres
 services (`vectordb` pgvector, `rag_api`, `rag-rerank`), self-hosted web
 search (`searxng`, `lightpanda`, `web-scraper`) and document parsing
 (`docling`). It is
-included in the default `up` set and covered by `./sparkstack.sh test`. See
+included in the default `up` set and covered by `./sparkstack.sh test`. If the
+host reaches the internet through a proxy, set `SPARKSTACK_OUTBOUND_PROXY` in
+`.env`; it covers every internet-facing tool (see
+[apps.md](apps.md#outbound-proxy-and-web-tool-reliability)). See
 [apps.md](apps.md) for keys, endpoints, registration, data paths and caveats.
 To publish only LibreChat outside the LAN, add the optional `tunnel` profile
 (`./sparkstack.sh up apps tunnel`) and follow

@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-RUN pip install --no-cache-dir fastapi uvicorn httpx trafilatura pypdf
+RUN pip install --no-cache-dir "fastapi" "uvicorn" "httpx[http2,socks]" "trafilatura" "pypdf"
 
 COPY docker/web-scraper/app.py /app/app.py
 EXPOSE 8000

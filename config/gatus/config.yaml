@@ -97,6 +97,15 @@ endpoints:
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
 
+  - name: web egress
+    group: apis
+    # Cached probe through the configured egress (direct or proxy); red means
+    # the internet path itself is broken, not just a container process.
+    url: "http://web-scraper:8000/readyz"
+    interval: 2m
+    client: { timeout: 15s }
+    conditions: ["[STATUS] == 200"]
+
   - name: Lightpanda
     group: apis
     url: "tcp://10.254.251.10:9223"

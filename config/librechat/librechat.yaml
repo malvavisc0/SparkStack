@@ -18,6 +18,11 @@ interface:
     - execute_code
 
 webSearch:
+  # Admin-owned selection. Without these two keys LibreChat falls back to
+  # probing every configured provider/scraper (and per-user UI choices), which
+  # is how searches intermittently hit a provider with no key.
+  searchProvider: "searxng"
+  scraperProvider: "firecrawl"
   searxngInstanceUrl: "${SEARXNG_INSTANCE_URL}"
   tavilyApiKey: "${TAVILY_API_KEY}"
   firecrawlApiUrl: "${FIRECRAWL_API_URL}"
@@ -27,10 +32,18 @@ webSearch:
   allowedAddresses:
     - searxng:8080
     - web-scraper:8000
+  # Must match engines enabled in config/searxng/settings.yml. SearXNG
+  # silently ignores unknown/disabled engines; keep several independent ones
+  # so a single blocked engine cannot empty the result set. DuckDuckGo is
+  # deliberately absent (it serves CAPTCHAs to self-hosted instances). On a
+  # blocked datacenter IP, bing/startpage/mojeek/dogpile still return results.
   searxngSearchOptions:
-    engines: "google cse,wikipedia,duckduckgo"
-    timeout: 15000
-  scraperTimeout: 20000
+    engines: "bing,startpage,mojeek,dogpile,wikipedia,google,brave,qwant"
+    language: "en"
+    timeout: 20000
+  # LibreChat waits this long for web-scraper; the scraper clamps its own
+  # browser + retry budget to the per-request timeout (max 30 s).
+  scraperTimeout: 30000
 
 mcpSettings:
   allowedAddresses:

@@ -38,6 +38,15 @@ x-gpu: &gpu
       reservations:
         devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
 
+x-egress-proxy: &egress-proxy
+  # Optional forward proxy for internet-facing tools. Empty values are ignored
+  # by httpx/requests/axios, so the default path stays direct. NO_PROXY keeps
+  # every internal service (and the browser network) off the proxy.
+  HTTP_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
+  HTTPS_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
+  ALL_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
+  NO_PROXY: ${SPARKSTACK_OUTBOUND_NO_PROXY:-localhost,127.0.0.1,::1,litellm,litellm-db,librechat,librechat-db,searxng,web-scraper,lightpanda,docling,meilisearch,rag_api,rag-rerank,code-interpreter,tts-api,tts-zonos3,10.254.251.10,10.254.251.0/24,.local}
+
 x-llama-service: &llama-service
   build:
     context: .
@@ -492,6 +501,7 @@ services:
         condition: service_healthy
     ports: ["3080:3080"]
     environment:
+      <<: *egress-proxy
       HOST: 0.0.0.0
       PORT: "3080"
       ENDPOINTS: "custom,agents"
@@ -504,8 +514,9 @@ services:
       FIRECRAWL_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
       FIRECRAWL_VERSION: v2
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
-      LIBRECHAT_WEB_SEARCH_PROVIDER: ${LIBRECHAT_WEB_SEARCH_PROVIDER:-searxng}
-      LIBRECHAT_WEB_SEARCH_SCRAPER: ${LIBRECHAT_WEB_SEARCH_SCRAPER:-firecrawl}
+      # Provider/scraper selection is admin-owned in librechat.yaml
+      # (webSearch.searchProvider=searxng, scraperProvider=firecrawl). LibreChat
+      # has no env var for it; per-user UI selections cannot override YAML.
       LIBRECHAT_CODE_BASEURL: http://code-interpreter:8000
       SEARCH: "true"
       MEILI_HOST: http://meilisearch:7700
@@ -566,9 +577,17 @@ services:
   searxng:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
-    image: searxng/searxng:latest
+    # Thin wrapper over the upstream image: its entrypoint renders the mounted
+    # settings.yml into a writable copy and injects SPARKSTACK_OUTBOUND_PROXY,
+    # because SearXNG has no environment override for outgoing.proxies.
+    build:
+      context: .
+      dockerfile: docker/searxng/Dockerfile
+    image: sparkstack-searxng:latest
     networks: [sparkstack]
     environment:
+      <<: *egress-proxy
+      SPARKSTACK_OUTBOUND_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
       SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
       SEARXNG_BASE_URL: http://searxng:8080/
     volumes:
@@ -592,20 +611,14 @@ services:
     networks:
       browser:
         ipv4_address: 10.254.251.10
-    command:
-      - lightpanda
-      - mcp
-      - --host
-      - "0.0.0.0"
-      - --port
-      - "9223"
-      # Keep tool definitions lean in the client's context. Not a sandbox.
-      - --tools
-      - goto,markdown,html,links,tree,structuredData,evaluate,click,fill,waitForState,findElement,acceptCookies
-      # No requests to private/internal addresses, even via redirect hops.
-      - --block-private-networks
-      - --user-agent-suffix
-      - SparkStackResearch/1.0
+    environment:
+      SPARKSTACK_OUTBOUND_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
+      LIGHTPANDA_HTTP_TIMEOUT_MS: ${LIGHTPANDA_HTTP_TIMEOUT_MS:-30000}
+    # The wrapper keeps the flag list readable and omits --http-proxy entirely
+    # when no proxy is configured (an empty flag value makes Lightpanda exit).
+    entrypoint: ["/bin/sh", "/opt/sparkstack/lightpanda-entrypoint.sh"]
+    volumes:
+      - ./docker/lightpanda/entrypoint.sh:/opt/sparkstack/lightpanda-entrypoint.sh:ro
     healthcheck:
       # The image has no curl/wget; bash /dev/tcp proves the MCP port is up.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9223"]
@@ -629,6 +642,7 @@ services:
     command: ["--host", "0.0.0.0", "--port", "8000", "conversion", "generation"]
     networks: [browser]
     environment:
+      <<: *egress-proxy
       DOCLING_MCP_CONVERSION_MODE: local
     volumes:
       - docling_cache:/opt/app-root/src/.cache
@@ -652,7 +666,9 @@ services:
       lightpanda:
         condition: service_started
     environment:
+      <<: *egress-proxy
       SCRAPER_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
+      SCRAPER_PROXY_DNS: ${SCRAPER_PROXY_DNS:-}
       LIGHTPANDA_MCP_URL: http://10.254.251.10:9223/mcp
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]

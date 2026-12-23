@@ -412,6 +412,8 @@ up() {
       warn "tunnel: LibreChat is not running — start it with: ./sparkstack.sh up apps"
     fi
   fi
+  # Internet-facing tools pick up SPARKSTACK_OUTBOUND_PROXY from .env; the
+  # authoritative egress check runs inside the containers via `test`.
   local args=(); for p in "${compose_profiles[@]}"; do args+=(--profile "$p"); done
   log "docker compose ${args[*]} up -d --remove-orphans"
   docker compose "${args[@]}" up -d --remove-orphans
@@ -661,18 +663,84 @@ assert data.get("stdout", "").strip() == "42", data
 ' && echo "    code-interpreter: python/bash sandbox healthy"
 }
 
+# Optional egress proxy for internet-facing tools (SPARKSTACK_OUTBOUND_PROXY
+# in .env). Read from .env without requiring it to be sourced.
+outbound_proxy() {
+  printf '%s' "${SPARKSTACK_OUTBOUND_PROXY:-$(env_file_value SPARKSTACK_OUTBOUND_PROXY)}"
+}
+
+redact_proxy() { # proxy-url -> scheme://***@host:port (never log credentials)
+  local proxy="$1"
+  case "$proxy" in
+    *://*@*) printf '%s://***@%s' "${proxy%%://*}" "${proxy##*@}" ;;
+    *) printf '%s' "$proxy" ;;
+  esac
+}
+
+# Warn-only host-side probe. A proxy reachable only from the compose network
+# (or only after container DNS) still works for the tools; the real checks run
+# inside the containers in `test`.
+check_egress_proxy() {
+  local proxy
+  proxy="$(outbound_proxy)"
+  [ -n "$proxy" ] || return 0
+  # Pass the proxy via the environment, not argv, so credentials do not appear
+  # in `ps`; clear inherited bypass settings for this probe.
+  if https_proxy="$proxy" no_proxy= NO_PROXY= \
+      curl -fsS -m 3 -o /dev/null https://example.com/ 2>/dev/null; then
+    log "egress proxy $(redact_proxy "$proxy"): reachable"
+    return 0
+  fi
+  warn "egress proxy $(redact_proxy "$proxy") is not reachable from this host — web tools may still work if only containers can reach it; otherwise fix the address/credentials in .env"
+  return 1
+}
+
+# searxng: a real JSON query, not just /healthz — an empty engine set is the
+# usual cause of "web search returns nothing" while the service looks healthy.
 check_searxng() {
-  docker compose -p sparkstack exec -T searxng wget -q -O /dev/null \
-    http://127.0.0.1:8080/healthz \
-    && echo "    searxng: JSON search service healthy"
+  # Direct loopback request with proxies disabled, so a configured egress
+  # proxy cannot intercept the health query itself.
+  docker compose -p sparkstack exec -T searxng /usr/local/searxng/.venv/bin/python -c '
+import json, urllib.request
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+url = "http://127.0.0.1:8080/search?q=sparkstack+search+test&format=json"
+with opener.open(url, timeout=30) as response:
+    data = json.load(response)
+results = data.get("results") or []
+assert results, data.get("unresponsive_engines") or data
+print(f"    searxng: live search returned {len(results)} results")
+'
 }
 
 check_web-scraper() {
+  local route=direct
+  [ -n "$(outbound_proxy)" ] && route=proxy
   docker compose -p sparkstack exec -T web-scraper python3 -c '
-import urllib.request
-with urllib.request.urlopen("http://localhost:8000/health", timeout=10) as response:
-    assert response.status == 200
-' && echo "    web-scraper: page reader healthy"
+import json, os, urllib.request
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+def scrape(payload):
+    request = urllib.request.Request(
+        "http://localhost:8000/v2/scrape",
+        data=json.dumps(payload).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + os.environ["SCRAPER_API_KEY"],
+        },
+        method="POST",
+    )
+    with opener.open(request, timeout=90) as response:
+        return json.load(response)
+
+static = scrape({"url": "https://example.com", "timeout": 20000, "force_static": True})
+assert static.get("success") is True, static
+assert "Example Domain" in static["data"]["markdown"], static["data"]["markdown"][:300]
+
+browser = scrape({"url": "https://example.com", "timeout": 30000, "require_browser": True})
+assert browser.get("success") is True, browser
+' && echo "    web-scraper: static + browser scrape ok (${route} egress)"
 }
 
 check_lightpanda() {
@@ -702,6 +770,10 @@ cmd_test() {
   ensure_env
   TEST_SKIPPED=0
   local svc
+  if [ -n "${SPARKSTACK_OUTBOUND_PROXY:-}" ]; then
+    log "egress proxy: $(redact_proxy "$SPARKSTACK_OUTBOUND_PROXY")"
+    check_egress_proxy || true
+  fi
   for svc in "${TEST_SERVICES[@]}"; do
     test_service "$svc" || true
   done

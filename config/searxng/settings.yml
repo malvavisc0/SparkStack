@@ -9,9 +9,50 @@ server:
   image_proxy: false
   method: "GET"
 
+# Communication with the engines. The egress proxy (when configured) is added
+# at container start by docker/searxng/entrypoint.sh, because SearXNG has no
+# environment override for outgoing.proxies.
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 12.0
+  retries: 1
+  pool_connections: 100
+  enable_http2: true
+
 search:
   safe_search: 1
   default_lang: "en"
   formats:
     - html
     - json
+
+# The upstream defaults disable the general engines that carry most research
+# queries (google, bing, brave, qwant). A request limited to LibreChat's
+# upstream fallback list (google,bing,duckduckgo) then leaves mostly
+# DuckDuckGo, which serves CAPTCHAs to self-hosted IPs, so web search can
+# return nothing. Enable several independent engines so one block does not
+# empty the result set.
+engines:
+  - name: google
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: bing
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: brave
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: qwant
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: startpage
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: mojeek
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: dogpile
+    disabled: false
+    retry_on_http_error: [403, 429]
+  - name: wikipedia
+    disabled: false

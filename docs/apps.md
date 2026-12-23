@@ -183,14 +183,15 @@ own local accounts; they never see a gateway key.
   paper URLs); the isolated
   code sandbox has no internet and the prompt tells the agent not to use
   `bash_tool` for web access. Web search uses the local `searxng` instance plus
-  `web-scraper` by default, both internal to the `apps` network; compose pins
-  `LIBRECHAT_WEB_SEARCH_PROVIDER=searxng` and
-  `LIBRECHAT_WEB_SEARCH_SCRAPER=firecrawl`, which take precedence over any
-  per-user provider saved in the UI. To use Tavily instead, set
-  `TAVILY_API_KEY`, `LIBRECHAT_WEB_SEARCH_PROVIDER=tavily` and
-  `LIBRECHAT_WEB_SEARCH_SCRAPER=tavily` in `.env`, recreate/reload LibreChat,
-  and the config's `webSearch` block resolves the provider from env. The local
-  pair stays available as a fallback when the selection vars are omitted.
+  `web-scraper` by default, both internal to the `apps` network. The provider
+  and scraper are admin-owned in `config/librechat/librechat.yaml`
+  (`webSearch.searchProvider: searxng`, `webSearch.scraperProvider: firecrawl`);
+  LibreChat has no environment variable for that selection, and per-user UI
+  choices cannot override the YAML. To use Tavily instead, set
+  `TAVILY_API_KEY` in `.env`, change both keys in the YAML to `tavily`, then
+  restart LibreChat (`docker compose --profile apps restart librechat`) so it
+  reloads the bind-mounted config. The local pair stays
+  available as a fallback when the YAML leaves the selection unset.
   The `interface` defaults also enable file citations, context usage,
   temporary chats, bookmarks, multi-conversation, saved prompts, memories,
   code UI and pinned `web_search`/`file_search`/`execute_code` tools.
@@ -240,6 +241,72 @@ App secrets (`LITELLM_DB_PASSWORD`, `RAG_DB_PASSWORD`, `LITELLM_MASTER_KEY`,
 `LIBRECHAT_URL=http://<spark-ip>:3080` if links in LibreChat should use the LAN
 address. Add optional `TAVILY_API_KEY` yourself if you want the Tavily research
 provider.
+
+## Outbound proxy and web-tool reliability
+
+Internet-facing tools have no built-in egress control; they use the container's
+direct route. If the host sits behind a proxy, a VPN whose split DNS differs
+from the container, or an ISP that intermittently blackholes connections, set
+one variable:
+
+```bash
+# .env
+SPARKSTACK_OUTBOUND_PROXY=http://user:password@proxy.example.com:3128
+# Leave SPARKSTACK_OUTBOUND_NO_PROXY unset: the compose default already
+# bypasses every internal service and the browser network. If you replace it,
+# start from the full value in docker-compose.yaml; a truncated list routes
+# internal traffic through the proxy.
+```
+
+The value is applied to SearXNG (`outgoing.proxies`), Lightpanda
+(`--http-proxy`), `web-scraper` (httpx), Docling and LibreChat's own provider
+calls. `NO_PROXY` keeps every compose service, the `browser` network and
+loopback direct, so internal MCP/API traffic never leaves through the proxy.
+If the proxy itself runs as a compose service, attach it to both the
+`sparkstack` and `browser` networks (Lightpanda and Docling live only on
+`browser`); a host or LAN address works for every tool.
+`http(s)://` is the best-supported scheme; `socks5h://` works for SearXNG,
+Lightpanda and `web-scraper` (DNS at the proxy) but Docling depends on PySocks
+and is not guaranteed. Leave the variable empty to stay direct.
+
+Credentials embedded in the URL are visible to `docker inspect` (compose env
+and the Lightpanda argv). Use a dedicated proxy account with an allowlist
+rather than a shared admin credential. `web-scraper` resolves target hostnames
+locally and blocks private/local addresses before fetching. With a proxy,
+httpx still sends the hostname to the proxy, which resolves it again; the local
+check is a preflight guard, not a guarantee, so keep the proxy's own
+destination ACLs. To let the proxy resolve hostnames instead (for split-horizon
+DNS the container cannot resolve), set `SCRAPER_PROXY_DNS=true`; literal
+private IPs stay blocked, but the proxy alone then enforces destination egress.
+Leave it off unless you need that.
+
+Apply proxy, searxng and scraper changes with `./sparkstack.sh update`
+(rebuilds images and recreates what was running) or, for the apps only,
+`./sparkstack.sh build && ./sparkstack.sh up apps`. Compose does not recreate
+a container when only a bind-mounted file changes, so after editing
+`librechat.yaml` or `settings.yml` restart the affected service:
+`docker compose --profile apps restart librechat searxng`.
+
+Stability measures that apply with or without a proxy:
+
+- `sparkstack.sh test` now performs a real SearXNG query and a real static +
+  browser scrape of `example.com`; `/health` only proves the process is up.
+- `web-scraper` retries transient failures (connect/read errors, `429`,
+  `5xx`) with bounded exponential backoff and `Retry-After`, then falls back
+  from Lightpanda to the static fetcher. Failures from both paths are returned
+  in the error message instead of being swallowed.
+- SearXNG enables the general engines that upstream disables by default
+  (`google`, `bing`, `brave`, `qwant`) and keeps the reliable defaults
+  (`startpage`, `mojeek`, `dogpile`, `wikipedia`). On an IP where Google,
+  Brave and Qwant are blocked, Bing, Startpage, Mojeek and Dogpile still
+  answer, so one block cannot empty the result set. The upstream hardcoded
+  `google,bing,duckduckgo` set also works on older LibreChat builds, while
+  DuckDuckGo is left out of the requested list because it serves CAPTCHAs to
+  self-hosted IPs.
+- LibreChat pins `webSearch.searchProvider` and `scraperProvider` in YAML; the
+  old `LIBRECHAT_WEB_SEARCH_*` environment variables never existed upstream.
+- `web-scraper` exposes `/readyz` (cached egress probe; `503` when the
+  internet or the proxy is unreachable) and `/metrics` for Prometheus.
 
 ## Remote access (optional): Cloudflare Tunnel
 
@@ -338,16 +405,23 @@ Caveats:
   before first start or chown `data/librechat` to 1000:1000.
 - **LibreChat shows no model** — check `docker logs sparkstack-librechat-1`,
   LiteLLM health on `:4000`, and `registrationEnabled` in `/api/config`.
-- **Web search fails or returns no results** — check the logs for `searxng`
-  and `web-scraper`; both must be healthy in the `apps` profile (and
-  `lightpanda` for JavaScript-rendered pages; `web-scraper` falls back to a
-  static fetcher when it is down). The local
-  provider is pinned by compose (`LIBRECHAT_WEB_SEARCH_PROVIDER=searxng` and
-  `LIBRECHAT_WEB_SEARCH_SCRAPER=firecrawl`); if a user previously saved a
-  different web-search provider in the UI, the env pin overrides it (delete
-  the stale `web_search` `pluginauths` rows if needed). With Tavily, confirm
-  `TAVILY_API_KEY` is set and both selection vars equal `tavily`, then restart
-  LibreChat. For a direct URL, the Research preset's lightpanda `markdown`
+- **Web search fails or returns no results** — run `./sparkstack.sh test`:
+  it performs a real SearXNG query and a real static + browser scrape, so it
+  separates "process up" from "egress broken". Check `searxng` logs for
+  `unresponsive_engines` (an engine CAPTCHA/block is normal; every engine
+  failing is not) and `web-scraper` logs, which now name the failed stage
+  (`browser:` / `static:`). If the stack is behind a proxy, set
+  `SPARKSTACK_OUTBOUND_PROXY` (see
+  [Outbound proxy and web-tool reliability](#outbound-proxy-and-web-tool-reliability))
+  and confirm `web-scraper`'s `/readyz` (cached egress probe) returns 200.
+  The local provider is pinned in `librechat.yaml`
+  (`webSearch.searchProvider: searxng`, `scraperProvider: firecrawl`); a stale
+  per-user `web_search` row in LibreChat is overridden by YAML. Engineering
+  names in `webSearch.searxngSearchOptions.engines` must be enabled in
+  `config/searxng/settings.yml` — SearXNG ignores unknown engines silently.
+  With Tavily, set `TAVILY_API_KEY`, change both YAML keys to `tavily`, then
+  recreate LibreChat.
+  For a direct URL, the Research preset's lightpanda `markdown`
   tool opens browser-rendered pages and the docling
   tools parse PDF documents (arXiv paper URLs work
   directly, including scanned PDFs via OCR); the code
