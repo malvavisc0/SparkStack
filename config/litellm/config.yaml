@@ -24,6 +24,16 @@ model_list:
       model: hosted_vllm/qwen3-reranker
       api_base: http://reranker:8080/v1
       api_key: not-needed
+  # Alias for LibreChat web-search reranking. LibreChat's JinaReranker client
+  # hardcodes model "jina-reranker-v2-base-multilingual" in its /rerank request
+  # (body: {model, query, top_n, documents, return_documents}); this alias maps
+  # that name onto the local qwen3-reranker. LiteLLM's /v1/rerank response
+  # (results[].index/relevance_score) is exactly the shape the client reads.
+  - model_name: jina-reranker-v2-base-multilingual
+    litellm_params:
+      model: hosted_vllm/qwen3-reranker
+      api_base: http://reranker:8080/v1
+      api_key: not-needed
   - model_name: zonos3
     litellm_params:
       model: openai/tts-1
@@ -34,6 +44,14 @@ model_list:
       model: openai/whisper-1
       api_base: http://whisper-x:8003/v1
       api_key: not-needed
+
+litellm_settings:
+  # AEON4 prefill of 360K-token prompts runs ~90 s before the first token;
+  # keep one generous timeout for both streaming and non-streaming calls and
+  # one cheap retry for dropped connections.
+  request_timeout: 600
+  stream_timeout: 600
+  num_retries: 1
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

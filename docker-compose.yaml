@@ -465,7 +465,8 @@ services:
   librechat-db:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
-    image: mongo:7
+    # Pinned: the apps profile is reproducible on rebuild. Bump deliberately.
+    image: ${MONGO_IMAGE:-mongo:7.0.50}
     networks: [sparkstack]
     volumes: ["./data/librechat-db:/data/db"]
     healthcheck:
@@ -478,7 +479,10 @@ services:
   librechat:
     profiles: ["apps"]
     labels: ["sparkstack=true"]
-    image: registry.librechat.ai/librechat-ai/librechat:latest
+    # Pinned to the tested release. librechat.yaml sets `version: 1.3.19` and
+    # LibreChat exits on unknown config keys, so floating this tag can refuse
+    # to boot the whole profile — bump the tag and the config version together.
+    image: ${LIBRECHAT_IMAGE:-registry.librechat.ai/librechat-ai/librechat:v0.8.9}
     networks: [sparkstack, code, tunnel, browser]
     depends_on:
       librechat-db:
@@ -494,7 +498,7 @@ services:
       lightpanda:
         condition: service_started
       docling:
-        condition: service_started
+        condition: service_healthy
       code-interpreter:
         condition: service_started
       meilisearch:
@@ -523,6 +527,10 @@ services:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       IMAGE_GEN_OAI_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       IMAGE_GEN_OAI_BASEURL: http://litellm:4000/v1
+      # Web-search rerank endpoint (local qwen3-reranker via LiteLLM). Kept
+      # env-sourced and referenced as ${JINA_API_URL} in librechat.yaml so
+      # LibreChat's key/URL pairing rule accepts the env-sourced jinaApiKey.
+      JINA_API_URL: http://litellm:4000/v1/rerank
       IMAGE_GEN_OAI_MODEL: sparkstack-image
       IMAGE_GEN_OAI_DESCRIPTION: Generate images with the local FLUX.3 Image Klein service (NVFP4 default, BF16 quality option).
       IMAGE_EDIT_OAI_DESCRIPTION: Edit or restyle uploaded images with the local FLUX.3 Image Klein service.
@@ -607,7 +615,10 @@ services:
     # browser-rendered page extraction for web-scraper and the LibreChat
     # `lightpanda` MCP. Internal only — nothing published on the host. The
     # static IP is what clients use in URLs (see the browser network note).
-    image: lightpanda/browser:latest
+    # Pinned to the tested stable build. The `--tools` allowlist in
+    # docker/lightpanda/entrypoint.sh is a contract with this version and with
+    # the tool names the LibreChat research prompt cites — verify both on bump.
+    image: ${LIGHTPANDA_IMAGE:-lightpanda/browser:1.0.10}
     networks:
       browser:
         ipv4_address: 10.254.251.10
@@ -637,7 +648,12 @@ services:
     # `docling` MCP; web-scraper keeps fast pypdf text for web-search
     # snippets. Internal only — nothing published on the host. On the
     # `browser` network: its URL fetcher must not reach internal services.
-    image: quay.io/docling-project/docling-serve:latest
+    # Pinned to the tested release. The tool names below are a contract with
+    # the LibreChat research prompt (convert_document_into_docling_document,
+    # export_docling_document_to_markdown, remove_document_from_local_cache,
+    # all with the `_mcp_docling` suffix LibreChat appends) — docling-mcp has
+    # renamed tools before, so verify the catalog on every bump.
+    image: ${DOCLING_IMAGE:-quay.io/docling-project/docling-serve:v1.43.0}
     entrypoint: ["/opt/app-root/bin/docling-mcp-server"]
     command: ["--host", "0.0.0.0", "--port", "8000", "conversion", "generation"]
     networks: [browser]

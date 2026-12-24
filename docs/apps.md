@@ -32,7 +32,7 @@ optional `tunnel` profile — see
 | `POST /v1/embeddings` | `embeddinggemma-2` | Apply task prefixes client-side (see embeddings guide) |
 | `POST /v1/images/generations` | `sparkstack-image` | OpenAI image generation; prompt, size, n, quality |
 | `POST /v1/images/edits` | `sparkstack-image` | OpenAI multipart reference edits |
-| `POST /v1/rerank` | `qwen3-reranker` | LiteLLM native rerank (Cohere-style response `results[].index/relevance_score`); `model` is required |
+| `POST /v1/rerank` | `qwen3-reranker` | LiteLLM native rerank (Cohere-style response `results[].index/relevance_score`); `model` is required. Also aliased as `jina-reranker-v2-base-multilingual` for LibreChat web-search reranking |
 | `POST /v1/audio/speech` | `zonos3` | OpenAI TTS through the TTS adapter; `voice` accepts friendly aliases or speaker ids; default MP3, `wav`/`pcm` available |
 | `POST /v1/audio/transcriptions` | `whisper-large-v3` | OpenAI-compatible text-only transcription (no diarization) |
 | `GET /v2/speakers` | TTS pass-through | Speaker ids and labels through the TTS adapter |
@@ -152,8 +152,10 @@ own local accounts; they never see a gateway key.
 ### What LibreChat can use now
 
 - **Chat:** the SparkStack custom endpoint talks to `sparkstack-chat` through
-  LiteLLM, with AEON4's default `high` thinking effort unless
-  `chat_template_kwargs` changes or disables it.
+  LiteLLM. The parameters panel carries a **Thinking effort** dropdown
+  (`none`/`low`/`high`/`xhigh`, sent as `reasoning_effort`; AEON4 accepts
+  exactly these and `high` matches the template default), and
+  `chat_template_kwargs` still overrides it for API clients.
   LibreChat's custom endpoint `tokenConfig` and both model presets set
   `maxContextTokens: 393216`; without that override LibreChat falls back to its
   built-in 32K context budget even though AEON4 is configured for 384K.
@@ -170,8 +172,13 @@ own local accounts; they never see a gateway key.
   internal service.
   The model picker has two config presets: **SparkStack Research** (default)
   and **SparkStack Chat**. Both presets pre-enable file search, code execution,
-  memory, ask-user-question, background execution and artifacts; SparkStack
-  Chat also carries four conversation starters. The research preset is configured in
+  memory, ask-user-question, background execution, artifacts and live
+  tool-intent labels ("Searching the web"), and both carry four conversation
+  starters. The research preset can fan sub-questions out to isolated copies
+  of itself (`subagents.allowSelf`) and defers the 13 docling tools the
+  research flow never names (document authoring, cache introspection) so their
+  schemas stay out of every request; `tool_search` keeps them discoverable.
+  The research preset is configured in
   `config/librechat/librechat.yaml` with `webSearch: true`, the `lightpanda`
   browser MCP server, the `docling` document-parsing MCP server (model-based
   PDF/DOCX extraction with tables, layout and OCR) and a `promptPrefix` that requires fact-checking,
@@ -191,7 +198,11 @@ own local accounts; they never see a gateway key.
   `TAVILY_API_KEY` in `.env`, change both keys in the YAML to `tavily`, then
   restart LibreChat (`docker compose --profile apps restart librechat`) so it
   reloads the bind-mounted config. The local pair stays
-  available as a fallback when the YAML leaves the selection unset.
+  available as a fallback when the YAML leaves the selection unset. Scraped
+  chunks are reranked with the local `qwen3-reranker` through LiteLLM's
+  Cohere-compatible `/v1/rerank` (`webSearch.rerankerType: jina` plus the
+  `jina-reranker-v2-base-multilingual` gateway alias); on any rerank failure
+  LibreChat falls back to unre-ranked order.
   The `interface` defaults also enable file citations, context usage,
   temporary chats, bookmarks, multi-conversation, saved prompts, memories,
   code UI and pinned `web_search`/`file_search`/`execute_code` tools.
@@ -211,9 +222,13 @@ own local accounts; they never see a gateway key.
   pgvector collection (`docker compose --profile apps exec vectordb psql -U raguser -d ragdb -c 'TRUNCATE langchain_pg_embedding;'`)
   and re-upload files.
 - **Voice:** microphone STT uses the gateway `/v1/audio/transcriptions` route
-  (`whisper-large-v3`, text only); read-aloud TTS calls the streaming adapter
-  directly (`zonos3`, MP3, friendly voice aliases: imogen, rupert, liesel,
-  wolfgang, ximena, rodrigo) because LiteLLM buffers speech responses. MP3 is
+  (`whisper-large-v3`, text only, language auto-detected); read-aloud TTS
+  calls the streaming adapter directly (`zonos3`, MP3, all 27 friendly voice
+  aliases in `config/tts/voices.json` — imogen, rupert, cillian, savannah,
+  wyatt, jett, thaddeus, willow, morgana, sakura, liesel, wolfgang, ximena,
+  rodrigo and the multilingual gaspard, ginevra, lorenzo, leonor, thiago,
+  minjun, seoyeon, haoran, meilin, ananya, arjun, chaitanya, sravya) because
+  LiteLLM buffers speech responses. MP3 is
   streamed from the first generated frame (about 0.8 s to first audio), long
   inputs are split at sentence boundaries (`TTS_CHUNK_CHARS`, default 600), and
   playback starts while the rest is still rendering. External API clients can
