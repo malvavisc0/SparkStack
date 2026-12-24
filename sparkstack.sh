@@ -736,7 +736,7 @@ def scrape(payload):
 
 static = scrape({"url": "https://example.com", "timeout": 20000, "force_static": True})
 assert static.get("success") is True, static
-assert "Example Domain" in static["data"]["markdown"], static["data"]["markdown"][:300]
+assert "This domain is for use in documentation examples" in static["data"]["markdown"], static["data"]["markdown"][:300]
 
 browser = scrape({"url": "https://example.com", "timeout": 30000, "require_browser": True})
 assert browser.get("success") is True, browser
