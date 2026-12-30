@@ -140,9 +140,10 @@ COPY docker/whisperx/app/ /app/app/
 
 EXPOSE 8003
 
-# 300s start period: uvicorn serves nothing until the lifespan startup loads
-# Whisper large-v3; a cold load (plus the first-boot JIT compile) takes minutes.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=300s --retries=3 \
+# 600s start period: uvicorn serves nothing until the lifespan startup loads
+# and warms Whisper large-v3-turbo; the warm-up alone measured ~5 min on a
+# DGX Spark, and a cold first load plus compile takes longer.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=600s --retries=3 \
     CMD curl -f http://localhost:8003/health || exit 1
 
 CMD ["uvicorn", "app.main_gpu:app", "--host", "0.0.0.0", "--port", "8003"]

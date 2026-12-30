@@ -6,8 +6,8 @@
 #   llama-runtime   d1-decide, embeddings, reranker   utility
 #   tools-runtime   tools (one-shot downloads/bench)  tools
 #
-# Chat + vision is NOT built here: it runs the prebuilt AEON4 vLLM image
-# (profile `llm` in docker-compose.yaml; install: scripts/aeon-install.sh). The
+# Chat + vision is NOT built here: it builds from docker/spark-cu
+# (profile `llm` in docker-compose.yaml; models: scripts/spark-cu-install.sh). The
 # WhisperX,
 # ZONOS3-Mini TTS and ComfyUI/FLUX.3 image services build from their own
 # Dockerfiles under docker/.

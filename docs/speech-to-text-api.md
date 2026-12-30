@@ -1,14 +1,17 @@
 # Speech to text
 
-The `whisper-x` service runs WhisperX 3.8.6 with Whisper `large-v3` on port
-`:9191`. It transcribes an audio file, adds word timings, and assigns speaker
-labels. The route is `POST /transcribe` with multipart form data.
+The `whisper-x` service runs WhisperX 3.8.6 with Whisper `large-v3-turbo` by
+default on port `:9191` (set `WHISPER_MODEL=large-v3` for the larger model). It
+transcribes an audio file, adds word timings, and assigns speaker labels. The
+route is `POST /transcribe` with multipart form data. Whisper runs with
+CTranslate2 `int8_float16` on CUDA to reduce memory (override with
+`COMPUTE_TYPE`); the model and VAD are warmed on startup so `/health` only goes
+healthy once transcription is ready.
 
 Diarization runs by default on a CPU sidecar (`nemotron-diarizer`) so Whisper's
 GPU memory is not competed for. A warm transcription of a 27 s two-speaker clip
 took 10.0 s end-to-end; the Nemotron diarization step itself took about 0.5 s.
-The first request after a restart can take several minutes while the alignment
-model is fetched/loaded.
+The full `/transcribe` route loads the alignment model on demand on first use.
 
 The default diarization backend is **NVIDIA Nemotron 3 Diarization**
 (`nvidia/Nemotron-3-Diarization`): 99.2M parameters, up to 8 speakers, 16 kHz
@@ -140,12 +143,15 @@ chunk.
 
 - `422` or a missing file error: send the audio in a field named `file`.
 - Connection refused: audio ships by default; if it was stopped, run `./sparkstack.sh up audio`.
-- The first real request is slow: WhisperX loads the aligner on demand and the
-  diarizer warms up on first use; this is expected. `./sparkstack.sh test`
-  checks `/health` and the diarizer health, so send a short clip after a restart
-  to warm the transcription path. `./sparkstack.sh eval` checks gateway
-  reachability for STT but does not transcribe audio;
-  `scripts/transcribe_client.py` is the quickest manual clip check.
+- The first real `/transcribe` request is slow: WhisperX loads the language
+  aligner on demand and diarization warms up on first use; this is expected.
+  The base transcription model/VAD warm during startup, so
+  `/v1/audio/transcriptions` is ready as soon as `/health` is healthy.
+  `./sparkstack.sh test` checks `/health` and the diarizer health, so send a
+  short clip after a restart to warm the full `/transcribe` path.
+  `./sparkstack.sh eval` checks gateway reachability for STT but does not
+  transcribe audio; `scripts/transcribe_client.py` is the quickest manual clip
+  check.
 - Speaker labels are missing: check `diarization_backend` in the response and
   look for `Nemotron diarization failed` / `Diarization unavailable` in the
   WhisperX logs. Verify the sidecar with
@@ -183,8 +189,10 @@ covered in the [README](../README.md).
   `/transcribe` service yet because word timestamps require the separate
   Qwen3-ForcedAligner-0.6B model; speaker labels are provided by the default
   Nemotron 3 Diarization sidecar. A dedicated container/wrapper and a quality
-  comparison against WhisperX are the next step. Whisper large-v3 remains the
+  comparison against WhisperX are the next step. Whisper large-v3-turbo is the
   multilingual (99-language) default.
-- **Whisper large-v3-turbo** (809M) is a smaller same-family fallback (99
-  languages, 809 RTFx vs 471 on H200 leaderboards, slightly higher WER 8.75% vs
-  8.24%); not adopted because the quality-first SMB stack keeps large-v3.
+- **Whisper large-v3-turbo** (809M, default) is the smaller same-family model
+  (99 languages, 809 RTFx vs 471 on H200 leaderboards, slightly higher WER
+  8.75% vs 8.24%) chosen for lower memory and faster warm inference. Set
+  `WHISPER_MODEL=large-v3` in `.env` when maximum transcription accuracy
+  matters more than speed/memory.

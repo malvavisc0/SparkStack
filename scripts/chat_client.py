@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chat with the SparkStack chat service (AEON4 on vLLM)."""
+"""Chat with the SparkStack chat service (spark.cu)."""
 
 import argparse
 import json
@@ -60,13 +60,17 @@ def build_payload(
         "messages": messages,
         "temperature": args.temperature,
         "top_p": args.top_p,
-        "top_k": args.top_k,
+        "min_p": args.min_p,
         "max_tokens": args.max_tokens,
     }
     if args.seed is not None:
         payload["seed"] = args.seed
     if args.no_thinking:
         payload["chat_template_kwargs"] = {"enable_thinking": False}
+    else:
+        payload["reasoning_effort"] = args.reasoning_effort
+    if args.thinking_budget is not None:
+        payload["thinking_budget"] = args.thinking_budget
     if args.tools:
         try:
             tools = json.loads(Path(args.tools).read_text())
@@ -226,15 +230,26 @@ def main() -> None:
     )
     parser.add_argument("--system", help="system prompt")
     parser.add_argument("--image", type=Path, help="image to attach")
-    parser.add_argument("--model", default="aeon4")
-    parser.add_argument("--temperature", type=float, default=0.6)
-    parser.add_argument("--top-p", type=float, default=0.95)
-    parser.add_argument("--top-k", type=int, default=20)
+    parser.add_argument("--model", default="sparkstack-chat")
+    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--top-p", type=float, default=1.0)
+    parser.add_argument("--min-p", type=float, default=0.005)
     parser.add_argument(
         "--max-tokens",
         type=int,
-        default=8192,
-        help="shared budget for reasoning and answer",
+        default=49152,
+        help="shared budget for reasoning and answer (default: 49152; fits max effort)",
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=["low", "high", "max"],
+        default="high",
+        help="thinking effort (default: high)",
+    )
+    parser.add_argument(
+        "--thinking-budget",
+        type=int,
+        help="explicit Think-Guard thinking-token budget override",
     )
     parser.add_argument("--seed", type=int)
     parser.add_argument(

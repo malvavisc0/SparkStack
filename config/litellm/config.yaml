@@ -1,29 +1,61 @@
 model_list:
   - model_name: sparkstack-chat
     litellm_params:
-      model: openai/aeon4
-      api_base: http://aeon4:8000/v1
+      model: openai/sparkstack-chat
+      api_base: http://spark-cu:8000/v1
       api_key: os.environ/LITELLM_MASTER_KEY
-  - model_name: qwen4-35b-a3b
+      # Mistral 5 Nano defaults; request-level values override these.
+      temperature: 1.0
+      top_p: 1.0
+      min_p: 0.005
+      max_tokens: 49152
+      reasoning_effort: high
+    model_info:
+      # Mistral 5 Nano list price ($0.105/M input, $0.300/M output) so key
+      # budgets and spend tracking decrement with real token usage.
+      input_cost_per_token: 0.000000105
+      output_cost_per_token: 0.0000003
+  # Alias exposing the actual model name; both names route to the same
+  # spark-cu backend.
+  - model_name: nemochonk-95b-a7b
     litellm_params:
-      model: openai/aeon4
-      api_base: http://aeon4:8000/v1
+      model: openai/sparkstack-chat
+      api_base: http://spark-cu:8000/v1
       api_key: os.environ/LITELLM_MASTER_KEY
+      temperature: 1.0
+      top_p: 1.0
+      min_p: 0.005
+      max_tokens: 49152
+      reasoning_effort: high
+    model_info:
+      input_cost_per_token: 0.000000105
+      output_cost_per_token: 0.0000003
   - model_name: embeddinggemma-2
     litellm_params:
       model: openai/embeddinggemma-2
       api_base: http://embeddings:8080/v1
       api_key: not-needed
+    model_info:
+      # Local service; pin zero costs so LiteLLM's built-in OpenAI price
+      # table (matched by the openai/* model name) doesn't inflate spend.
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   - model_name: sparkstack-image
     litellm_params:
       model: openai/flux-3-image-klein
       api_base: http://image-flux3:8080/v1
       api_key: not-needed
+    model_info:
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   - model_name: qwen3-reranker
     litellm_params:
       model: hosted_vllm/qwen3-reranker
       api_base: http://reranker:8080/v1
       api_key: not-needed
+    model_info:
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   # Alias for LibreChat web-search reranking. LibreChat's JinaReranker client
   # hardcodes model "jina-reranker-v2-base-multilingual" in its /rerank request
   # (body: {model, query, top_n, documents, return_documents}); this alias maps
@@ -34,24 +66,50 @@ model_list:
       model: hosted_vllm/qwen3-reranker
       api_base: http://reranker:8080/v1
       api_key: not-needed
+    model_info:
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   - model_name: zonos3
     litellm_params:
       model: openai/tts-1
       api_base: http://tts-api:8000/v1
       api_key: not-needed
+    model_info:
+      # openai/tts-1 otherwise inherits OpenAI's $15/1M-character price.
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   - model_name: whisper-large-v3
     litellm_params:
       model: openai/whisper-1
       api_base: http://whisper-x:8003/v1
       api_key: not-needed
+    model_info:
+      # openai/whisper-1 otherwise inherits OpenAI's $0.006/minute price.
+      input_cost_per_second: 0
+      output_cost_per_second: 0
 
 litellm_settings:
-  # AEON4 prefill of 360K-token prompts runs ~90 s before the first token;
+  # spark.cu prefill of a 469K-token prompt runs ~90 s before the first token;
   # keep one generous timeout for both streaming and non-streaming calls and
   # one cheap retry for dropped connections.
   request_timeout: 600
   stream_timeout: 600
   num_retries: 1
+  # Expose token/latency/error metrics per key, model and route at /metrics
+  # (scraped by Prometheus; see config/prometheus/prometheus.yml). The scrape
+  # runs over the private compose network, so keep it unauthenticated like the
+  # other internal metrics endpoints.
+  success_callback: ["prometheus"]
+  failure_callback: ["prometheus"]
+  require_auth_for_metrics_endpoint: false
+  # In-memory response cache. Only embeddings are cached: RAG re-embeds the
+  # same document chunks across conversations, and chat completions stay
+  # uncached because the gateway samples at temperature 1.0.
+  cache: true
+  cache_params:
+    type: local
+    ttl: 3600
+    supported_call_types: ["embedding", "aembedding"]
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

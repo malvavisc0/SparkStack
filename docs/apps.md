@@ -8,12 +8,13 @@ The `apps` profile runs the authenticated front door and team UI:
 | `litellm-db` | internal | Postgres 16 for LiteLLM keys and usage |
 | `librechat` | `3080` | LibreChat team chat UI backed by the LiteLLM gateway |
 | `librechat-db` | internal | MongoDB 7 for LibreChat users/conversations/files |
-| `searxng` | internal | Self-hosted metasearch for LibreChat web search |
+| `searxng` | internal | Primary self-hosted metasearch for LibreChat web search |
+| `ddgs` | internal | Fallback SearXNG-compatible shim: proxies `searxng` first, falls back to pure-Python ddgs backends |
 | `lightpanda` | internal | Lightpanda headless-browser MCP server (streamable HTTP on the `browser` network's static IP `10.254.251.10:9223`): rendered page reads (`markdown`), links/structure tools, form interaction |
 | `docling` | internal | IBM Docling parser behind the official `docling-mcp` (streamable HTTP on `docling:8000`): model-based PDF/DOCX extraction with tables, layout and OCR |
 | `web-scraper` | internal | Firecrawl-compatible page reader that opens and extracts visited URLs (browser-rendered HTML via Lightpanda with a static fallback, PDF up to 20 MB) |
 | `meilisearch` | internal | Meilisearch 1.60.1 for full-text conversation/message search (indexed from MongoDB on startup) |
-| `code-interpreter` | internal | Sandboxed Python 3.12/bash execution (numpy, pandas, matplotlib, openpyxl, jq) with artifact upload/download |
+| `code-interpreter` | internal | Full Python 3.12/bash sandbox (data/science/web/media tools: numpy, pandas, scipy, scikit-learn, matplotlib, OpenCV, ffmpeg, ImageMagick, Pandoc, Graphviz, Tesseract, etc.) with artifact upload/download |
 | `vectordb` | internal | pgvector Postgres for LibreChat RAG embeddings |
 | `rag_api` | internal | LibreChat RAG API (chunk/embed/query via `embeddinggemma-2`) with EmbeddingGemma task prefixes |
 | `rag-rerank` | internal | RAG API proxy that reranks `/query` results with `qwen3-reranker` |
@@ -28,7 +29,7 @@ optional `tunnel` profile — see
 
 | Gateway route | Model / upstream | Notes |
 |---|---|---|
-| `POST /v1/chat/completions` | `sparkstack-chat`, `qwen4-35b-a3b` | AEON4 chat + vision (AEON4-35B-A3B-LIBERATED-NVFP4 on vLLM); both names route to the same backend (`aeon4`) |
+| `POST /v1/chat/completions` | `sparkstack-chat`, `nemochonk-95b-a7b` | spark.cu chat + vision (NemoChonk-Nano-95B-A7B-Preview-Derisked-v2); both names route to the same backend (`spark-cu`) |
 | `POST /v1/embeddings` | `embeddinggemma-2` | Apply task prefixes client-side (see embeddings guide) |
 | `POST /v1/images/generations` | `sparkstack-image` | OpenAI image generation; prompt, size, n, quality |
 | `POST /v1/images/edits` | `sparkstack-image` | OpenAI multipart reference edits |
@@ -42,7 +43,7 @@ optional `tunnel` profile — see
 | `GET /sdcpp/v1/job?id=...` | native image job poll pass-through | Poll URL returned by the submit route |
 
 `GET /v1/models` lists the model routes (`sparkstack-chat`,
-`qwen4-35b-a3b`, `embeddinggemma-2`, `sparkstack-image`,
+`nemochonk-95b-a7b`, `embeddinggemma-2`, `sparkstack-image`,
 `qwen3-reranker`, `zonos3`, `whisper-large-v3`). Pass-through routes require a
 valid gateway key;
 **model allow-lists on virtual keys apply to the model routes**, while any valid
@@ -54,8 +55,8 @@ There is one shared key now: **`LITELLM_MASTER_KEY`** in `.env`. `LLM_API_KEY`
 has been removed. `LITELLM_MASTER_KEY` is used everywhere:
 
 - LiteLLM gateway admin key and the key LiteLLM injects when calling the
-  AEON4 chat container (`:9193`);
-- direct AEON4 chat bearer token (`:9193/v1/chat/completions` and `/v1/models`);
+  spark.cu chat container (`:9193`; the container itself does not enforce keys —
+  the gateway does, see [security.md](security.md));
 - LibreChat server-side key;
 - default key for the bundled CLI clients when `SPARKSTACK_API_KEY` is not set.
 
@@ -96,7 +97,7 @@ if unset, `LITELLM_MASTER_KEY` from the environment. With `.env` exported (or
 keys:
 
 ```bash
-# chat (default model alias qwen4-35b-a3b is on the gateway too)
+# chat (default model alias nemochonk-95b-a7b is on the gateway too)
 ./scripts/chat_client.py --api http://spark:4000 --no-thinking "Reply with OK"
 
 # embeddings
@@ -153,25 +154,23 @@ own local accounts; they never see a gateway key.
 
 - **Chat:** the SparkStack custom endpoint talks to `sparkstack-chat` through
   LiteLLM. The parameters panel carries a **Thinking effort** dropdown
-  (`none`/`low`/`high`/`xhigh`, sent as `reasoning_effort`; AEON4 accepts
-  exactly these and `high` matches the template default), and
+  (`low`/`high`/`max`, sent as `reasoning_effort`; default `high`), plus
+  `temperature=1.0`, `top_p=1.0`, `min_p=0.005` per Mistral NemoChonk guidance, and
   `chat_template_kwargs` still overrides it for API clients.
   LibreChat's custom endpoint `tokenConfig` and both model presets set
-  `maxContextTokens: 393216`; without that override LibreChat falls back to its
-  built-in 32K context budget even though AEON4 is configured for 384K.
+  `maxContextTokens: 524288`; without that override LibreChat falls back to its
+  built-in 32K context budget even though spark.cu is configured for 512K.
   Both presets also set `executeCode: true`. Code execution talks to the
   internal `code-interpreter` service (`LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000`):
-  Python 3.12 with numpy/pandas/matplotlib/openpyxl, bash and jq, non-root
-  user, read-only container root, 2 CPU / 3 GB / 196 pid limits, 60 s timeout,
-  and an isolated internal-only Docker network with no internet egress.
+  Python 3.12 with numpy/pandas/scipy/scikit-learn/matplotlib/OpenCV/pypdf/reportlab/etc., bash/jq, ffmpeg, ImageMagick, Graphviz, Pandoc, Tesseract, poppler, sox and build tools. Container limits are 8 GiB memory, 4 CPUs and 512 PIDs (tune with `CODE_MEM_LIMIT` / `CODE_CPUS`); execution timeout is 1800 s, uploads/artifacts up to 2 GiB each, output up to 1 MiB, and in-memory upload/artifact storage is capped at 4 GiB (`CODE_MAX_STORAGE_MB`). It runs on the `code` network only with direct internet egress, so it reaches LibreChat but not internal `sparkstack` services.
   Scripts write outputs to `/mnt/data`; generated files become chat
   attachments, and uploaded files can be staged into `/mnt/data`. The sandbox
   is stateless per execution and keeps uploaded/artifact bytes in memory for
   23 h (cleared on restart). The old "Code execution is not authorized" error
   came from the default hosted Code API URL; no API key is needed with this
   internal service.
-  The model picker has two config presets: **SparkStack Research** (default)
-  and **SparkStack Chat**. Both presets pre-enable file search, code execution,
+  The model picker has two config presets: **Researcher** (default) and **Chat**,
+  both with the SparkStack icon. Both presets pre-enable file search, code execution,
   memory, ask-user-question, background execution, artifacts and live
   tool-intent labels ("Searching the web"), and both carry four conversation
   starters. The research preset can fan sub-questions out to isolated copies
@@ -188,9 +187,12 @@ own local accounts; they never see a gateway key.
   supplied by the user), and the docling convert/export tools for PDF
   documents (including arXiv
   paper URLs); the isolated
-  code sandbox has no internet and the prompt tells the agent not to use
-  `bash_tool` for web access. Web search uses the local `searxng` instance plus
-  `web-scraper` by default, both internal to the `apps` network. The provider
+  code sandbox has internet access and a broad Python/media toolchain; the
+  prompt lets the agent use it for code, charts and file/media processing.
+  Web search uses the self-hosted `searxng` container as primary with the
+  `ddgs` shim as fallback (LibreChat points its `searxng` provider at
+  `ddgs:8080`, which proxies SearXNG first, then its own ddgs backends),
+  plus `web-scraper` by default, all internal to the `apps` network. The provider
   and scraper are admin-owned in `config/librechat/librechat.yaml`
   (`webSearch.searchProvider: searxng`, `webSearch.scraperProvider: firecrawl`);
   LibreChat has no environment variable for that selection, and per-user UI
@@ -273,9 +275,9 @@ SPARKSTACK_OUTBOUND_PROXY=http://user:password@proxy.example.com:3128
 # internal traffic through the proxy.
 ```
 
-The value is applied to SearXNG (`outgoing.proxies`), Lightpanda
-(`--http-proxy`), `web-scraper` (httpx), Docling and LibreChat's own provider
-calls. `NO_PROXY` keeps every compose service, the `browser` network and
+The value is applied to SearXNG (`outgoing.proxies`), `ddgs` (primp),
+Lightpanda (`--http-proxy`), `web-scraper` (httpx), Docling and LibreChat's own
+provider calls. `NO_PROXY` keeps every compose service, the `browser` network and
 loopback direct, so internal MCP/API traffic never leaves through the proxy.
 If the proxy itself runs as a compose service, attach it to both the
 `sparkstack` and `browser` networks (Lightpanda and Docling live only on
@@ -295,21 +297,27 @@ DNS the container cannot resolve), set `SCRAPER_PROXY_DNS=true`; literal
 private IPs stay blocked, but the proxy alone then enforces destination egress.
 Leave it off unless you need that.
 
-Apply proxy, searxng and scraper changes with `./sparkstack.sh update`
+Apply proxy, searxng, ddgs and scraper changes with `./sparkstack.sh update`
 (rebuilds images and recreates what was running) or, for the apps only,
 `./sparkstack.sh build && ./sparkstack.sh up apps`. Compose does not recreate
 a container when only a bind-mounted file changes, so after editing
 `librechat.yaml` or `settings.yml` restart the affected service:
-`docker compose --profile apps restart librechat searxng`.
+`docker compose --profile apps restart librechat searxng ddgs`.
 
 Stability measures that apply with or without a proxy:
 
-- `sparkstack.sh test` now performs a real SearXNG query and a real static +
-  browser scrape of `example.com`; `/health` only proves the process is up.
+- `sparkstack.sh test` now performs real `ddgs` and SearXNG queries and a real
+  static + browser scrape of `example.com`; `/health` only proves the process
+  is up.
 - `web-scraper` retries transient failures (connect/read errors, `429`,
   `5xx`) with bounded exponential backoff and `Retry-After`, then falls back
   from Lightpanda to the static fetcher. Failures from both paths are returned
   in the error message instead of being swallowed.
+- LibreChat's `searxng` provider points at `searxng:8080`, which uses the
+  engines enabled in `config/searxng/settings.yml` (also mirrored in
+  `searxngSearchOptions.engines`). The `ddgs` shim is the fallback path: it
+  proxies SearXNG first and falls back to its configured `DDGS_BACKENDS` when
+  SearXNG returns no results. Tune the fallback with `DDGS_BACKENDS`.
 - SearXNG enables the general engines that upstream disables by default
   (`google`, `bing`, `brave`, `qwant`) and keeps the reliable defaults
   (`startpage`, `mojeek`, `dogpile`, `wikipedia`). On an IP where Google,
@@ -374,7 +382,7 @@ Caveats:
   for LibreChat (or optional Tavily via env), prefixed RAG embeddings, long-form
   streaming TTS, sandboxed code execution (`code-interpreter`), conversation
   search (`meilisearch`), and the default Research / Chat model presets with
-  384K context and full default tool set.
+  512K context and full default tool set.
 - **Not modelled as first-class LiteLLM models:** decisions and full WhisperX
   `/transcribe` are pass-through routes; image native jobs use two pass-through
   routes; TTS uses the native LiteLLM audio speech handler backed by the
@@ -424,23 +432,24 @@ Caveats:
   it performs a real SearXNG query and a real static + browser scrape, so it
   separates "process up" from "egress broken". Check `searxng` logs for
   `unresponsive_engines` (an engine CAPTCHA/block is normal; every engine
-  failing is not) and `web-scraper` logs, which now name the failed stage
-  (`browser:` / `static:`). If the stack is behind a proxy, set
+  failing is not): check `ddgs` logs for primary-backend failures and
+  `searxng` logs for fallback failures, plus `web-scraper` logs, which name the
+  failed stage (`browser:` / `static:`). If the stack is behind a proxy, set
   `SPARKSTACK_OUTBOUND_PROXY` (see
   [Outbound proxy and web-tool reliability](#outbound-proxy-and-web-tool-reliability))
   and confirm `web-scraper`'s `/readyz` (cached egress probe) returns 200.
   The local provider is pinned in `librechat.yaml`
   (`webSearch.searchProvider: searxng`, `scraperProvider: firecrawl`); a stale
-  per-user `web_search` row in LibreChat is overridden by YAML. Engineering
-  names in `webSearch.searxngSearchOptions.engines` must be enabled in
-  `config/searxng/settings.yml` — SearXNG ignores unknown engines silently.
+  per-user `web_search` row in LibreChat is overridden by YAML. `searxng` uses
+  the engines enabled in `config/searxng/settings.yml`; the `ddgs` shim is the
+  fallback (it proxies SearXNG first, then `DDGS_BACKENDS`).
   With Tavily, set `TAVILY_API_KEY`, change both YAML keys to `tavily`, then
   recreate LibreChat.
   For a direct URL, the Research preset's lightpanda `markdown`
   tool opens browser-rendered pages and the docling
   tools parse PDF documents (arXiv paper URLs work
   directly, including scanned PDFs via OCR); the code
-  sandbox is intentionally offline. A
+  sandbox is full-featured with internet access. A
   research answer must cite only URLs the search/fetch tools actually opened.
 - **Conversation search is disabled or empty** — verify `meilisearch` is
   healthy (`./sparkstack.sh test`), `SEARCH=true` and `MEILI_HOST` /
@@ -448,9 +457,11 @@ Caveats:
   MongoDB conversations into Meilisearch on startup.
 - **Code execution is unauthorized or fails** — verify `./sparkstack.sh logs
   code-interpreter` and `./sparkstack.sh test`. LibreChat needs
-  `LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000` and the internal `code`
-  Docker network. Only Python, bash and jq are installed (unsupported languages
-  return a stderr message); scripts have no internet access and writes outside
-  `/mnt/data`/`/tmp` are blocked by the read-only sandbox. The old
+  `LIBRECHAT_CODE_BASEURL=http://code-interpreter:8000` and the `code` Docker
+  network. The sandbox includes Python data/science/web/media
+  libraries plus ffmpeg, ImageMagick, Graphviz, Pandoc, Tesseract, poppler,
+  sox, sqlite3, build tools, etc., with 8 GiB / 4 CPU / 512 PID caps,
+  a 1800 s timeout, 2 GiB per-upload/artifact caps, a 4 GiB total in-memory
+  storage cap, and internet egress. The old
   "Code execution is not authorized" error came from the default hosted Code
   API URL; the internal sandbox needs no API key.

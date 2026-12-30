@@ -5,12 +5,12 @@
 
 compose_services_for() {
   case "$1" in
-    llm)     echo "aeon4" ;;
+    llm)     echo "spark-cu" ;;
     vision)  echo "image-flux3" ;;
     audio)   echo "whisper-x nemotron-diarizer tts-zonos3 tts-api" ;;
     utility) echo "d1-decide embeddings reranker" ;;
     status)  echo "status dozzle prometheus grafana node-exporter gpu-exporter" ;;
-    apps)    echo "litellm litellm-db librechat librechat-db meilisearch code-interpreter vectordb rag_api rag-rerank searxng lightpanda docling web-scraper" ;;
+    apps)    echo "litellm litellm-db librechat librechat-db meilisearch code-interpreter vectordb rag_api rag-rerank searxng lightpanda docling web-scraper ddgs" ;;
     tunnel)  echo "cloudflared" ;;
     tools)   echo "tools" ;;
     *) return 1 ;;
@@ -27,4 +27,32 @@ profile_running() {
     fi
   done
   return 1
+}
+
+# Profiles the memory watchdog stopped (scripts/watchdog.sh), oldest shed
+# first. It restarts them once available memory recovers; `down` clears the
+# list and `up` drops the profiles it starts by hand.
+watchdog_shed_file() {
+  printf '%s/data/watchdog.shed\n' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+}
+
+watchdog_forget() { # profile...
+  local file; file="$(watchdog_shed_file)"
+  [ -s "$file" ] || return 0
+  local p kept=() skip a
+  while read -r p; do
+    skip=0
+    for a in "$@"; do [ "$p" = "$a" ] && skip=1; done
+    [ "$skip" = 1 ] || kept+=("$p")
+  done <"$file"
+  if [ "${#kept[@]}" -gt 0 ]; then
+    printf '%s\n' "${kept[@]}" >"$file"
+  else
+    rm -f "$file"
+  fi
+}
+
+watchdog_clear() {
+  local file; file="$(watchdog_shed_file)"
+  rm -f "$file" "${file%.shed}.ok"
 }

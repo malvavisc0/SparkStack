@@ -39,18 +39,19 @@ because the GPU kernels are not bit-exact, so compare images visually.
 
 ## Gallery
 
-Four renders at 1024×1024 made with FLUX.3 Image Klein BF16 and prompt expansion
-off from detailed scene prompts. The full prompts and seeds are recorded in
-`config/image/gallery-prompts.json`, along with the README banner prompt.
+Four renders at 1024×1024 made with FLUX.3 Image Klein NVFP4 (16 steps) and
+prompt expansion off from detailed prompts. The full prompts and seeds are
+recorded in `config/image/gallery-prompts.json`, along with the README banner
+prompt.
 
 <table>
   <tr>
-    <td><img src="gallery/feel.jpg" alt="Rain-streaked window beside a warm brass lamp, an open notebook, a steaming mug and a chunky knit blanket on a wooden chair" width="420"><br><em>feel — rain-streaked window, a warm lamp, an open notebook and a heavy knit blanket.</em></td>
-    <td><img src="gallery/desire.jpg" alt="A circular library at night with tiers of dark bookshelves, a spiral staircase and a glowing arched window at the top" width="420"><br><em>desire — a lit window at the top of a circular old library, reached only by the spiral stairs.</em></td>
+    <td><img src="gallery/bench.jpg" alt="Matte-black server module with copper edge light and amber LEDs on a dark graphite workbench" width="420"><br><em>bench — a server module on a graphite workbench, copper edge light and amber LEDs.</em></td>
+    <td><img src="gallery/vents.jpg" alt="Close-up of machined vents on a matte-black server module with copper rim light and steel-blue recesses" width="420"><br><em>vents — machined cooling vents close up, copper rim light and steel-blue recesses.</em></td>
   </tr>
   <tr>
-    <td><img src="gallery/fear.jpg" alt="A long cold hall lined with empty steel shelves and books scattered face-down across the concrete floor" width="420"><br><em>fear — empty steel shelves in a cold hall, every book face-down on the floor.</em></td>
-    <td><img src="gallery/enjoy.jpg" alt="A brass orrery and steaming tea beside a sleeping ginger cat on drawings in a sunlit workshop" width="420"><br><em>enjoy — a brass orrery half-built in afternoon sun, steaming tea, a ginger cat asleep on the drawings.</em></td>
+    <td><img src="gallery/rack.jpg" alt="Seven graphite server modules linked by copper fibre-optic cables, one glowing amber" width="420"><br><em>rack — seven graphite modules linked by copper cables and one amber centre.</em></td>
+    <td><img src="gallery/deck.jpg" alt="Three dark monitors with steel-blue and amber waveform lines on a graphite desk at night" width="420"><br><em>deck — a dark control desk with steel-blue and amber waveform screens.</em></td>
   </tr>
 </table>
 
@@ -250,7 +251,7 @@ residents:
 | 512×512 two-reference edit | ~20 s |
 
 The first request after the container starts pays a cold model-load cost of
-roughly 12–15 s. With the full stack resident (AEON4 chat, Whisper, TTS,
+roughly 12–15 s. With the full stack resident (spark.cu chat, Whisper, TTS,
 monitoring) unified-memory pressure makes a 1024×1024 render take about
 13–15 s instead of 8 s; it still completes with several GiB to spare. The BFL
 recipe measured 7.2 s/1 MP for NVFP4 and 10.6 s/1 MP for BF16 on the same kind
@@ -302,7 +303,7 @@ workflow; the `lora` request field is retired.
   `./sparkstack.sh up llm` for prompt expansion. Check the cards at `:9190`.
 - A native job that stays queued is waiting behind another render. Poll the job
   id and check `./sparkstack.sh logs image-flux3`.
-- ComfyUI is memory-capped at 48 GB. The measured 1 MP footprint is roughly
+- ComfyUI is memory-capped at 40 GB. The measured 1 MP footprint is roughly
   15 GiB above baseline; with the full stack resident a 1024×1024 render still
   leaves several GiB free, but 4 MP renders need more headroom. For a lower
   memory peak, set `COMFY_EXTRA_ARGS=--vram-headroom 16` in `.env` and restart

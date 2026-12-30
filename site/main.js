@@ -1,14 +1,27 @@
-/* SparkStack landing page behaviour: budget toggle, example tabs, copy buttons.
-   No dependencies. The page is fully readable without this file. */
+/* SparkStack landing page behaviour:
+   hero deck memory highlight, 128 GB budget toggle, example tabs,
+   gallery lightbox, copy buttons, mobile nav.
+   Zero dependencies; page remains fully readable without this file. */
 (() => {
   'use strict';
 
-  // Loaded from <head> without defer, so this runs before first paint and
-  // styles.css can tell a scripted document (.js) from a plain one.
+  // Loaded from <head> without defer so styles.css can distinguish scripted (.js) documents before first paint.
   document.documentElement.classList.add('js');
 
-  /* 128 GB budget: "lean" <-> "ship" <-> "all" (+ images). The numbers
-     live in the HTML (data-lean / data-ship / data-all); CSS reacts to data-state on the figure. */
+  /* Hero system deck: hovering or focusing a service highlights its memory slice. */
+  function initDeck(deck) {
+    const tiles = deck.querySelectorAll('.svc[data-tier]');
+    const clear = () => { delete deck.dataset.highlight; };
+    tiles.forEach((tile) => {
+      const set = () => { deck.dataset.highlight = tile.dataset.tier; };
+      tile.addEventListener('mouseenter', set);
+      tile.addEventListener('mouseleave', clear);
+      tile.addEventListener('focus', set);
+      tile.addEventListener('blur', clear);
+    });
+  }
+
+  /* 128 GB budget: "lean" <-> "ship" <-> "all" (+ images). Numbers live in HTML data attributes. */
   function initBudget(figure) {
     const buttons = figure.querySelectorAll('.budget__toggle button');
     const swaps = figure.querySelectorAll('.js-swap');
@@ -57,7 +70,41 @@
     select(0, false);
   }
 
-  /* Copy buttons copy the command only, never the sample output. */
+  /* Gallery lightbox using native <dialog>. */
+  function initLightbox(dialog) {
+    if (typeof dialog.showModal !== 'function') return;
+    const titleEl = document.getElementById('lb-title');
+    const metaEl = document.getElementById('lb-meta');
+    const imgEl = document.getElementById('lb-img');
+    const promptEl = document.getElementById('lb-prompt');
+    const closeBtn = dialog.querySelector('.lightbox__close');
+    let lastTrigger = null;
+
+    document.querySelectorAll('.out').forEach((fig) => {
+      const btn = fig.querySelector('.out__trigger');
+      const thumb = fig.querySelector('img');
+      if (!btn || !thumb) return;
+      btn.addEventListener('click', () => {
+        lastTrigger = btn;
+        titleEl.textContent = fig.dataset.title || '';
+        metaEl.textContent = fig.dataset.meta || '';
+        promptEl.textContent = fig.dataset.prompt ? `Prompt: "${fig.dataset.prompt}"` : '';
+        imgEl.src = thumb.getAttribute('src');
+        imgEl.alt = thumb.alt || '';
+        dialog.showModal();
+      });
+    });
+
+    closeBtn.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      if (lastTrigger) lastTrigger.focus();
+    });
+  }
+
+  /* Copy buttons copy the command only, never sample output. */
   function initCopy(button) {
     if (!navigator.clipboard) {
       button.hidden = true;
@@ -76,6 +123,7 @@
     };
     button.addEventListener('click', () => {
       const source = document.getElementById(button.dataset.copy);
+      if (!source) return;
       navigator.clipboard.writeText(source.textContent.trim()).then(
         () => flash('Copied', true),
         () => flash('Select + copy', false),
@@ -113,9 +161,13 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.deck').forEach(initDeck);
     document.querySelectorAll('.budget').forEach(initBudget);
     document.querySelectorAll('[data-tabs]').forEach(initTabs);
     document.querySelectorAll('.copy').forEach(initCopy);
+
+    const lightbox = document.getElementById('lightbox');
+    if (lightbox) initLightbox(lightbox);
 
     const navToggle = document.querySelector('.nav-toggle');
     const siteNav = document.getElementById('site-nav');

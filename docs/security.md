@@ -4,10 +4,13 @@ SparkStack is designed for a trusted private network. Treat every port in the
 919x block and `:9200` as LAN-only services and do not port-forward them to the
 internet.
 
-- **Chat (`:9193`)** requires `LITELLM_MASTER_KEY` from `.env` as a bearer token
-  (vLLM `--api-key`, enforced on `/v1/*` routes; `/health` and `/metrics` are
-  open on the internal compose network) and returns HTTP 401 without it.
-  Prometheus scrapes `aeon4:8000/metrics` over the private compose network.
+- **Chat (`:9193`)** is unauthenticated on the LAN, like the other direct 919x
+  services: the `spark-cu` engine does not enforce API keys. Key enforcement
+  happens at the LiteLLM gateway (`:4000`), which requires
+  `LITELLM_MASTER_KEY` (or a virtual key) on every AI route including chat.
+  Send untrusted clients through the gateway and firewall the direct port if
+  the gateway should be the only entry point. Prometheus scrapes
+  `spark-cu:8000/metrics` over the private compose network.
 - **Gateway (`:4000`) and web UI (`:3080`)** — LiteLLM enforces API keys
   (master key plus Postgres-backed virtual keys) for all AI routes: chat,
   embeddings, images, rerank, TTS, STT (`/stt/transcribe`), decisions
@@ -32,10 +35,12 @@ internet.
   trusted-LAN tooling like the rest of the stack.
   The page scraper additionally
   validates every URL (and redirect hop on its static path) before fetching.
-  The code sandbox is further isolated on an internal-only
-  Docker network with no internet egress, runs as a non-root user on a
-  read-only root filesystem with CPU/memory limits, and keeps only ephemeral
-  per-execution data in memory (23 h TTL). None of these helper ports are
+  The code sandbox runs on the `code` network only (not `sparkstack`) with
+  direct internet egress, capped at 8 GiB memory, 4 CPUs and 512 PIDs, as a
+  non-root user on a writable root filesystem; `/app` is root-owned so sandbox
+  code cannot modify the server. Uploaded/artifact bytes are kept on the
+  container's disk under `/tmp` (23 h TTL, cleared when the container is
+  recreated) under a 4 GiB total cap. None of these helper ports are
   published on the host.
 - **Other direct ports are still unauthenticated.** Decisions, embeddings,
   reranking, images, speech-to-text, text-to-speech and the metrics/status ports remain
@@ -47,7 +52,11 @@ internet.
   containers and `exec` a shell into them from the UI. The `:ro` on the socket
   mount is cosmetic; it does not block API writes. Anyone who can reach Dozzle
   has the same power as root on this host.
-- **Prometheus (`:9199`)** has no authentication.
+- **Prometheus (`:9199`)** has no authentication, and its lifecycle API is
+  enabled: anyone who can reach the port can `POST /-/reload` (reload the
+  scrape config) and `POST /-/quit` (stop Prometheus, restart policy brings it
+  back). `./sparkstack.sh reload` uses the same endpoint. Keep `:9199` on the
+  trusted LAN.
 - **Grafana (`:9200`)** allows anonymous viewing. The admin password is
   `GRAFANA_ADMIN_PASSWORD` in `.env`, generated automatically with the other
   stack secrets (applied on Grafana's first startup). Restrict network access

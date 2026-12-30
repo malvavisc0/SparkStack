@@ -4,7 +4,6 @@ networks:
   sparkstack: {}
   code:
     name: sparkstack-code
-    internal: true
   # Dedicated bridge for the optional public tunnel: cloudflared and LibreChat
   # only, so a mistaken ingress rule cannot reach Dozzle, the databases,
   # Prometheus, Grafana or the gateway.
@@ -28,6 +27,18 @@ volumes:
   grafana_data: {}
   docling_cache: {}
 
+# DGX Spark (GB10) CPU layout: 20 physical cores, no SMT, in two clusters
+# that each hold five efficiency and five performance cores.
+#   - 10x Cortex-X925, 3.9 GHz: CPUs 5-9 and 15-19 (cpu_capacity ~1000)
+#   - 10x Cortex-A725, 2.8 GHz: CPUs 0-4 and 10-14 (cpu_capacity ~720)
+# The chat engine owns every performance core; everything else, including the
+# gateway and UIs in front of it, shares the efficiency cores so it never
+# competes with the engine's tokenize/sample/HTTP threads. The pins only
+# restrict containers: host work and Docker builds still use any idle core.
+x-cpu-sets:
+  performance: &performance-cpus "5-9,15-19"
+  efficiency: &efficiency-cpus "0-4,10-14"
+
 x-gpu: &gpu
   # Every GPU service merges this anchor; dozzle does not. The label feeds
   # dozzle's DOZZLE_FILTER (label=sparkstack), so dozzle hides itself while
@@ -45,9 +56,12 @@ x-egress-proxy: &egress-proxy
   HTTP_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
   HTTPS_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
   ALL_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
-  NO_PROXY: ${SPARKSTACK_OUTBOUND_NO_PROXY:-localhost,127.0.0.1,::1,litellm,litellm-db,librechat,librechat-db,searxng,web-scraper,lightpanda,docling,meilisearch,rag_api,rag-rerank,code-interpreter,tts-api,tts-zonos3,10.254.251.10,10.254.251.0/24,.local}
+  NO_PROXY: ${SPARKSTACK_OUTBOUND_NO_PROXY:-localhost,127.0.0.1,::1,litellm,litellm-db,librechat,librechat-db,searxng,ddgs,web-scraper,lightpanda,docling,meilisearch,rag_api,rag-rerank,code-interpreter,tts-api,tts-zonos3,10.254.251.10,10.254.251.0/24,.local}
 
 x-llama-service: &llama-service
+  # All three utility services share this runtime image, so Compose builds it
+  # once instead of once per service.
+  image: ${LLAMA_RUNTIME_IMAGE:-sparkstack-llama-runtime:latest}
   build:
     context: .
     target: llama-runtime
@@ -64,65 +78,57 @@ x-llama-service: &llama-service
   <<: *gpu
 
 services:
-  # Chat + vision: AEON4-35B-A3B-LIBERATED-NVFP4 on AEON's sm121 vLLM image.
-  # Profile `llm`, :9193 (mapped to container 8000); install: scripts/aeon-install.sh.
-  aeon4:
+  # Chat + vision: spark.cu serving NemoChonk-Nano-95B-A7B-Preview-Derisked-v2.
+  # Profile `llm`, :9193 (mapped to container 8000); built from spark.cu
+  # (cloned from SPARK_CU_REPO at image build time).
+  spark-cu:
+    cpuset: *performance-cpus
+    oom_score_adj: -500
     profiles: ["llm"]
-    image: ${AEON_IMAGE:-ghcr.io/aeon-7/aeon-vllm-ultimate:2026-12-15-v0.35.0-omni-dflash2-ngram-disk-qwen4-sm121-slim-attnin-lmfp8}
+    build:
+      context: ./docker/spark-cu
+      dockerfile: Dockerfile
+      args:
+        ARCH: ${SPARK_CU_ARCH:-sm_121a}
+        SPARK_CU_REPO: ${SPARK_CU_REPO:-https://github.com/andginja/spark.cu.git}
+        SPARK_CU_REF: ${SPARK_CU_REF:-main}
+    image: ${SPARK_CU_IMAGE:-sparkstack-spark-cu:latest}
     ports: ["9193:8000"]
     volumes:
-      - ./models/aeon/AEON4-35B-A3B-LIBERATED-NVFP4:/model:ro
-      - ./models/aeon/Qwen4-35B-A3B-DFlash2:/draft:ro
-    environment:
-      AEON_DRAFT_LMHEAD_FP8: "1"
-      AEON_TARGET_LMHEAD_FP8: "1"
-      AEON_PLE_FILE_DIR: ""
+      - ./models:/models:ro
     ipc: host
     shm_size: "16gb"
     networks: [sparkstack]
-    entrypoint: ["vllm"]
+    entrypoint: ["/app/spark-cu"]
     command:
-      - serve
-      - /model
-      - --served-model-name
-      - aeon4
-      - qwen4-35b-a3b
-      - --api-key
-      - ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
-      - --trust-remote-code
-      - --gpu-memory-utilization
-      # 0.45 keeps ~23 GiB KV (~950K tokens, 1.8x full 512K requests) and
-      # leaves ~12 GiB of the unified pool for the rest of the stack. Higher
-      # values starve the box: host earlyoom SIGTERMs the engine when system
-      # available memory hits 5% (see docs/operations.md, watchdog threshold).
-      - "0.45"
-      - --max-model-len
-      - "393216"
-      - --max-num-seqs
-      - "32"
-      - --max-num-batched-tokens
-      - "16384"
-      - --enable-prefix-caching
-      - --moe-backend
-      - flashinfer_cutlass
-      - --reasoning-parser
-      - qwen4
-      - --enable-auto-tool-choice
-      - --tool-call-parser
-      - qwen4
-      - --override-generation-config
-      - '{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.5,"repetition_penalty":1.0}'
+      - --serve
       - --host
       - 0.0.0.0
       - --port
       - "8000"
-      - --async-scheduling
-      - --block-size
-      - "2304"
-      - --engram-config
-      - '{"disk_offload": true}'
-      - --speculative-config
-      - '{"method":"dflash","model":"/draft","num_speculative_tokens":6,"num_speculative_tokens_per_batch_size":[[1,1,6],[2,2,5],[3,3,4],[4,24,3],[25,64,2]],"quantization":"fp8"}'
+      - --model
+      - ${SPARK_CU_MODEL:-/models/NemoChonk-Nano-95B-A7B-Preview-Derisked-v2}
+      - --eagle3-mtp
+      - ${SPARK_CU_EAGLE3_FILE:-/models/sparkcu/eagle3_v10_crown.safetensors}
+      - --served-model-name
+      - sparkstack-chat
+      - --preset
+      - ${SPARK_CU_PRESET:-v12-crown}
+      - --w1-bitplane-c
+      - ${SPARK_CU_W1_BITPLANE_C:-0}
+      - --mtp
+      - ${SPARK_CU_MTP:-4}
+      - --batch-mtp
+      - ${SPARK_CU_BATCH_MTP:-8}
+      - --max-seq
+      - ${SPARK_CU_MAX_SEQ:-524288}
+      - --max-batch
+      - ${SPARK_CU_MAX_BATCH:-8}
+      # 5M KV tokens = 10 full 512K slots (8-way serving; full-prefix snapshots).
+      # Raw W1 (--w1-bitplane-c 0) uses the same
+      # 54.4 GiB as bitplane-inplace but avoids its small-suffix unpack cost.
+      - --kv-tokens
+      - ${SPARK_CU_KV_TOKENS:-5242880}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
       interval: 30s
@@ -133,17 +139,22 @@ services:
     <<: *gpu
 
   d1-decide:
+    cpuset: *efficiency-cpus
     profiles: ["utility"]
     <<: *llama-service
+    # Sleep after 5 min idle to release the model (~4 GiB) without stopping the
+    # service; the next decision request reloads it automatically.
     command: >
       llama-server
       -m /models/d1-2B/d1-2B-Q8_0.gguf
       --mmproj /models/d1-2B/mmproj-d1-2B-Q8_0.gguf
       --alias d1-2B
-      --host 0.0.0.0 --port 8080 -ngl 999 -c 32768 -b 8192 -ub 8192
+      --host 0.0.0.0 --port 8080 -ngl 999 -c 32768 -b 2048 -ub 2048
+      --sleep-idle-seconds 300
     ports: ["9194:8080"]
 
   embeddings:
+    cpuset: *efficiency-cpus
     profiles: ["utility"]
     <<: *llama-service
     command: >
@@ -151,20 +162,23 @@ services:
       -m /models/embeddinggemma-2/embeddinggemma-2-Q8_0.gguf
       --mmproj /models/embeddinggemma-2/mmproj-Q8_0.gguf
       --embedding --pooling mean --metrics
-      --host 0.0.0.0 --port 8080 -ngl 999 -c 8192 -b 2048 -ub 2048 --alias embeddinggemma-2
+      --host 0.0.0.0 --port 8080 -ngl 999 -c 8192 -b 512 -ub 512 --cache-ram 256
+      --alias embeddinggemma-2
     ports: ["9195:8080"]
 
   reranker:
+    cpuset: *efficiency-cpus
     profiles: ["utility"]
     <<: *llama-service
     command: >
       llama-server
       -m /models/reranker/${RERANK_MODEL_FILE:-Qwen3-Reranker-0.6B.Q8_0.gguf}
       --reranking --pooling rank --embedding --metrics
-      --host 0.0.0.0 --port 8080 -ngl 999 -c 8192 --alias qwen3-reranker
+      --host 0.0.0.0 --port 8080 -ngl 999 -c 8192 --cache-ram 256 --alias qwen3-reranker
     ports: ["9198:8080"]
 
   image-flux3:
+    cpuset: *efficiency-cpus
     profiles: ["vision"]
     build:
       context: .
@@ -173,7 +187,7 @@ services:
     image: sparkstack-comfyui:latest
     ipc: host
     shm_size: "16gb"
-    mem_limit: 48g
+    mem_limit: 40g
     environment:
       FLUX3_DEFAULT_QUALITY: "${FLUX3_MODEL_VARIANT:-nvfp4}"
       FLUX3_DEFAULT_STEPS: "16"
@@ -195,6 +209,7 @@ services:
     <<: *gpu
 
   whisper-x:
+    cpuset: *efficiency-cpus
     profiles: ["audio"]
     build:
       context: .
@@ -205,7 +220,8 @@ services:
     ports: ["9191:8003/tcp"]
     environment:
       HF_TOKEN: ${HF_TOKEN:?set HF_TOKEN in .env}
-      MODEL_NAME: large-v3
+      MODEL_NAME: ${WHISPER_MODEL:-large-v3-turbo}
+      COMPUTE_TYPE: ${COMPUTE_TYPE:-int8_float16}
       DIARIZATION_DEVICE: cuda
       DIARIZATION_BACKEND: ${DIARIZATION_BACKEND:-nemotron}
       DIARIZATION_MODEL: ${DIARIZATION_MODEL:-pyannote/speaker-diarization-3.1}
@@ -220,6 +236,7 @@ services:
     <<: *gpu
 
   nemotron-diarizer:
+    cpuset: *efficiency-cpus
     profiles: ["audio"]
     labels: ["sparkstack=true"]
     build:
@@ -244,6 +261,7 @@ services:
       start_period: 120s
 
   tts-zonos3:
+    cpuset: *efficiency-cpus
     profiles: ["audio"]
     labels: ["sparkstack=true"]   # visible in dozzle (see x-gpu note)
     build:
@@ -280,6 +298,7 @@ services:
       start_period: 60s
 
   tts-api:
+    cpuset: *efficiency-cpus
     profiles: ["audio"]
     labels: ["sparkstack=true"]
     build:
@@ -306,6 +325,7 @@ services:
     restart: unless-stopped
 
   status:
+    cpuset: *efficiency-cpus
     # no shell in the gatus image → no CMD healthcheck; the dashboard's own cards
     # show every service's health, so gatus-health-via-gatus would be circular.
     image: twinproduction/gatus:v5.38.0
@@ -325,6 +345,7 @@ services:
     restart: unless-stopped
 
   dozzle:               # live container logs, profile: status
+    cpuset: *efficiency-cpus
     image: amir20/dozzle:v11.6.3
     profiles: ["status"]
     networks: [sparkstack]
@@ -348,6 +369,7 @@ services:
     restart: unless-stopped
 
   prometheus:
+    cpuset: *efficiency-cpus
     profiles: ["status"]
     labels: ["sparkstack=true"]
     image: prom/prometheus:v3.17.0
@@ -360,9 +382,11 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle
     restart: unless-stopped
 
   grafana:
+    cpuset: *efficiency-cpus
     profiles: ["status"]
     labels: ["sparkstack=true"]
     image: grafana/grafana:13.3.3
@@ -381,6 +405,7 @@ services:
     restart: unless-stopped
 
   node-exporter:
+    cpuset: *efficiency-cpus
     profiles: ["status"]
     labels: ["sparkstack=true"]
     image: prom/node-exporter:v1.13.1
@@ -399,6 +424,7 @@ services:
     restart: unless-stopped
 
   gpu-exporter:
+    cpuset: *efficiency-cpus
     profiles: ["status"]
     image: nvcr.io/nvidia/cuda:13.0.1-runtime-ubuntu24.04
     networks: [sparkstack]
@@ -421,6 +447,7 @@ services:
     <<: *gpu
 
   litellm-db:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: postgres:16-alpine
@@ -438,6 +465,7 @@ services:
     restart: unless-stopped
 
   litellm:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: ghcr.io/berriai/litellm:main-stable
@@ -451,6 +479,7 @@ services:
     ports: ["4000:4000"]
     volumes: ["./config/litellm:/app/config:ro"]
     environment:
+      MALLOC_ARENA_MAX: "2"
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@litellm-db:5432/litellm
     command: ["--config", "/app/config/config.yaml", "--port", "4000", "--host", "0.0.0.0"]
@@ -463,10 +492,12 @@ services:
     restart: unless-stopped
 
   librechat-db:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     # Pinned: the apps profile is reproducible on rebuild. Bump deliberately.
     image: ${MONGO_IMAGE:-mongo:7.0.50}
+    command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.5"]
     networks: [sparkstack]
     volumes: ["./data/librechat-db:/data/db"]
     healthcheck:
@@ -477,6 +508,7 @@ services:
     restart: unless-stopped
 
   librechat:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     # Pinned to the tested release. librechat.yaml sets `version: 1.3.19` and
@@ -492,6 +524,8 @@ services:
       rag-rerank:
         condition: service_started
       searxng:
+        condition: service_started
+      ddgs:
         condition: service_started
       web-scraper:
         condition: service_started
@@ -513,7 +547,9 @@ services:
       CONFIG_PATH: /app/librechat.yaml
       RAG_API_URL: http://rag-rerank:8000
       RAG_PORT: "8000"
-      SEARXNG_INSTANCE_URL: http://searxng:8080
+      # Route search through the ddgs shim: it proxies searxng first and falls
+      # back to its own backends when searxng is down or returns nothing.
+      SEARXNG_INSTANCE_URL: http://ddgs:8080
       FIRECRAWL_API_URL: http://web-scraper:8000
       FIRECRAWL_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
       FIRECRAWL_VERSION: v2
@@ -548,6 +584,7 @@ services:
       NO_INDEX: "true"
     volumes:
       - ./config/librechat/librechat.yaml:/app/librechat.yaml:ro
+      - ./config/librechat/sparkstack-icon.svg:/app/client/dist/assets/sparkstack-icon.svg:ro
       - ./data/librechat/uploads:/app/uploads
       - ./data/librechat/images:/app/client/public/images
       - ./data/librechat/logs:/app/logs
@@ -562,6 +599,7 @@ services:
     restart: unless-stopped
 
   cloudflared:          # OPTIONAL public access — profile: tunnel
+    cpuset: *efficiency-cpus
     profiles: ["tunnel"]
     labels: ["sparkstack=true"]
     image: cloudflare/cloudflared:2026.12.2
@@ -582,7 +620,35 @@ services:
     command: tunnel --no-autoupdate run
     restart: unless-stopped
 
+  ddgs:
+    cpuset: *efficiency-cpus
+    profiles: ["apps"]
+    labels: ["sparkstack=true"]
+    # SearXNG-compatible /search JSON fallback when the searxng container is
+    # down. Explicitly passes SPARKSTACK_OUTBOUND_PROXY into ddgs; the container
+    # also inherits HTTP(S)_PROXY from the shared egress-proxy environment.
+    build:
+      context: .
+      dockerfile: docker/ddgs/Dockerfile
+    image: sparkstack-ddgs:latest
+    networks: [sparkstack]
+    environment:
+      <<: *egress-proxy
+      SPARKSTACK_OUTBOUND_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
+      DDGS_PROXY: ${SPARKSTACK_OUTBOUND_PROXY:-}
+      DDGS_TIMEOUT: ${DDGS_TIMEOUT:-12}
+      DDGS_BACKENDS: ${DDGS_BACKENDS:-startpage,brave,duckduckgo,mojeek,wikipedia,grokipedia}
+      SEARXNG_PRIMARY_URL: ${SEARXNG_PRIMARY_URL:-http://searxng:8080}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
   searxng:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     # Thin wrapper over the upstream image: its entrypoint renders the mounted
@@ -609,6 +675,7 @@ services:
     restart: unless-stopped
 
   lightpanda:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     # Lightpanda headless browser serving its MCP server over HTTP. Powers
@@ -640,6 +707,7 @@ services:
     restart: unless-stopped
 
   docling:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     # IBM Docling document parser, serving the official docling-mcp over
@@ -649,7 +717,7 @@ services:
     # snippets. Internal only — nothing published on the host. On the
     # `browser` network: its URL fetcher must not reach internal services.
     # Pinned to the tested release. The tool names below are a contract with
-    # the LibreChat research prompt (convert_document_into_docling_document,
+    # the LibreChat research flow (convert_document_into_docling_document,
     # export_docling_document_to_markdown, remove_document_from_local_cache,
     # all with the `_mcp_docling` suffix LibreChat appends) — docling-mcp has
     # renamed tools before, so verify the catalog on every bump.
@@ -659,6 +727,7 @@ services:
     networks: [browser]
     environment:
       <<: *egress-proxy
+      MALLOC_ARENA_MAX: "2"
       DOCLING_MCP_CONVERSION_MODE: local
     volumes:
       - docling_cache:/opt/app-root/src/.cache
@@ -671,6 +740,7 @@ services:
     restart: unless-stopped
 
   web-scraper:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     build:
@@ -683,6 +753,7 @@ services:
         condition: service_started
     environment:
       <<: *egress-proxy
+      MALLOC_ARENA_MAX: "2"
       SCRAPER_API_KEY: ${WEB_SCRAPER_API_KEY:?set WEB_SCRAPER_API_KEY in .env}
       SCRAPER_PROXY_DNS: ${SCRAPER_PROXY_DNS:-}
       LIGHTPANDA_MCP_URL: http://10.254.251.10:9223/mcp
@@ -695,6 +766,7 @@ services:
     restart: unless-stopped
 
   meilisearch:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: getmeili/meilisearch:v1.60.1
@@ -703,6 +775,8 @@ services:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
+      MEILI_MAX_INDEXING_MEMORY: "512MiB"
+      MEILI_MAX_INDEXING_THREADS: "2"
     volumes:
       - meili_data:/meili_data
     healthcheck:
@@ -714,6 +788,7 @@ services:
     restart: unless-stopped
 
   code-interpreter:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     build:
@@ -721,17 +796,20 @@ services:
       dockerfile: docker/code-interpreter/Dockerfile
     image: sparkstack-code-interpreter:latest
     networks: [code]
-    read_only: true
-    tmpfs:
-      - /tmp:rw,size=128m,mode=1777
-      - /mnt/data:rw,size=256m,mode=1777
-    mem_limit: 3g
-    cpus: 2.0
-    pids_limit: 196
-    cap_drop: ["ALL"]
+    mem_limit: ${CODE_MEM_LIMIT:-8g}
+    memswap_limit: ${CODE_MEM_LIMIT:-8g}
+    cpus: ${CODE_CPUS:-4}
+    pids_limit: 512
+    cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      CODE_EXEC_TIMEOUT: "60"
+      CODE_EXEC_TIMEOUT: "1800"
+      CODE_MAX_UPLOAD_MB: ${CODE_MAX_UPLOAD_MB:-2048}
+      CODE_MAX_ARTIFACT_MB: ${CODE_MAX_ARTIFACT_MB:-2048}
+      CODE_MAX_OUTPUT_CHARS: ${CODE_MAX_OUTPUT_CHARS:-1048576}
+      CODE_MAX_STORAGE_MB: ${CODE_MAX_STORAGE_MB:-4096}
+      CODE_MAX_THREADS: ${CODE_MAX_THREADS:-${CODE_CPUS:-4}}
+      MALLOC_ARENA_MAX: "2"
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
       interval: 30s
@@ -741,6 +819,7 @@ services:
     restart: unless-stopped
 
   vectordb:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     image: docker.io/pgvector/pgvector:0.8.0-pg15-trixie
@@ -758,6 +837,7 @@ services:
     restart: unless-stopped
 
   rag_api:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     build:
@@ -772,6 +852,7 @@ services:
         condition: service_started
     environment:
       RAG_HOST: 0.0.0.0
+      MALLOC_ARENA_MAX: "2"
       RAG_PORT: "8000"
       DB_HOST: vectordb
       DB_PORT: "5432"
@@ -797,6 +878,7 @@ services:
     restart: unless-stopped
 
   rag-rerank:
+    cpuset: *efficiency-cpus
     profiles: ["apps"]
     labels: ["sparkstack=true"]
     build:
@@ -820,6 +902,7 @@ services:
     restart: unless-stopped
 
   tools:
+    cpuset: *efficiency-cpus
     profiles: ["tools"]
     labels: ["sparkstack=true"]   # visible in dozzle (see x-gpu note)
     build:

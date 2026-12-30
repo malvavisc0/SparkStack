@@ -1,7 +1,7 @@
 {
   "uid": "sparkstack",
   "title": "SparkStack",
-  "description": "One glance: serving, speed, memory. Trends below.",
+  "description": "SparkStack overview and spark-cu engine telemetry: serving, throughput, latency, cache, speculation, and hardware.",
   "tags": [
     "sparkstack"
   ],
@@ -14,6 +14,19 @@
   },
   "panels": [
     {
+      "id": 26,
+      "type": "row",
+      "title": "Overview",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
       "id": 1,
       "type": "stat",
       "title": "Serving",
@@ -25,12 +38,12 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 0
+        "y": 1
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=\"aeon4\"}",
+          "expr": "up{job=\"spark-cu\"}",
           "instant": true,
           "legendFormat": ""
         }
@@ -94,14 +107,14 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
+        "w": 4,
         "x": 4,
-        "y": 0
+        "y": 1
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(vllm:generation_tokens_total{job=\"aeon4\"}[1m])",
+          "expr": "sum(rate(vllm:generation_tokens_total{job=\"spark-cu\"}[$__rate_interval]))",
           "instant": true
         }
       ],
@@ -134,7 +147,7 @@
         "colorMode": "value",
         "graphMode": "area"
       },
-      "description": "Tokens generated per second since the last scrape. Healthy on the Spark: 45\u201375. 0 when idle is normal \u2014 this is live throughput, not an average."
+      "description": "Tokens generated per second, from counter rate with EAGLE-3 included. Healthy on the Spark: 90–133 tok/s. 0 when idle is normal — this is live throughput."
     },
     {
       "id": 3,
@@ -146,14 +159,14 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 9,
-        "y": 0
+        "w": 4,
+        "x": 8,
+        "y": 1
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(vllm:prompt_tokens_by_source_total{job=\"aeon4\",source=\"local_compute\"}[1m])",
+          "expr": "clamp_min(sum(rate(spark_cu_prompt_tokens_total{job=\"spark-cu\"}[$__rate_interval])) - sum(rate(spark_cu_cached_prefix_tokens_total{job=\"spark-cu\"}[$__rate_interval])), 0)",
           "instant": true
         }
       ],
@@ -186,27 +199,79 @@
         "colorMode": "value",
         "graphMode": "area"
       },
-      "description": "How fast the model reads your prompt, in tokens/s. Healthy: >2,000 on Qwen4-35B-A3B."
+      "description": "Uncached prompt tokens computed per second. Healthy: >10,000 tok/s on NemoChonk 95B-A7B; cache hits are excluded."
     },
     {
-      "id": 4,
+      "id": 9,
       "type": "stat",
-      "title": "Queued",
-      "description": "Requests waiting for the single decode slot. 0 = everyone served immediately. Yellow at 1, red at 4: the queue is backing up (long prompt or heavy load).",
+      "title": "Running",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 14,
-        "y": 0
+        "w": 4,
+        "x": 12,
+        "y": 1
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "vllm:num_requests_waiting{job=\"aeon4\"}",
+          "expr": "vllm:num_requests_running{job=\"spark-cu\"}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "description": "Scheduler slots actively decoding or prefilling (active + prefilling), from the engine scheduler rather than HTTP handler count."
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Queued",
+      "description": "Requests waiting for a decode batch slot (SparkStack default max-batch 8). 0 = everyone served immediately. Yellow at 1, red at 4: the queue is backing up (long prompt or heavy load).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "vllm:num_requests_waiting{job=\"spark-cu\"}",
           "instant": true
         }
       ],
@@ -253,9 +318,9 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 19,
-        "y": 0
+        "w": 4,
+        "x": 20,
+        "y": 1
       },
       "targets": [
         {
@@ -277,11 +342,11 @@
               },
               {
                 "color": "yellow",
-                "value": 3221225472
+                "value": 10737418240
               },
               {
                 "color": "green",
-                "value": 6442450944
+                "value": 16106127360
               }
             ]
           }
@@ -297,7 +362,364 @@
         "colorMode": "value",
         "graphMode": "none"
       },
-      "description": "Free unified memory. Below 10 GiB (red) the watchdog sheds the vision profile, then audio, and stops the chat model last. Keep it comfortably above 15 GiB: the host earlyoom SIGTERMs the chat engine at 5% (~6 GiB)."
+      "description": "Free unified memory. Below 10 GiB (yellow) the watchdog sheds the vision profile, then audio, and stops the chat model last; red means the earlyoom kill line (5%, ~6 GiB) is close. Keep it comfortably above 15 GiB."
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "KV cache used",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "vllm:kv_cache_usage_perc{job=\"spark-cu\"}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.75
+              },
+              {
+                "color": "red",
+                "value": 0.9
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "description": "Fraction of the paged KV token pool currently in use by active slots and prefix snapshots. Above 90% requests start evicting prefix snapshots."
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Prefix reuse",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "spark_cu_prefix_cache_hit_rate{job=\"spark-cu\"}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "description": "Share of all prompt tokens served from the radix/GDP prefix cache since startup. Higher means cheaper turns and lower TTFT."
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "MTP acceptance",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "spark_cu_mtp_acceptance_rate{job=\"spark-cu\"}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.45
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "description": "Speculative draft acceptance rate. EAGLE-3 on the Spark typically settles around 40%; lower values mean wasted draft steps."
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "TTFT p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "description": "95th percentile time to first token over the active rate window, including scheduler queue and prefill."
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Requests / min",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(spark_cu_requests_total{job=\"spark-cu\"}[5m])) * 60",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "description": "Request arrival rate over the last 5 minutes, including errors."
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Failures / min",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(spark_cu_scheduler_total_failed{job=\"spark-cu\"}[$__rate_interval])) * 60",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "description": "Scheduler requests failing per minute. Nonzero means the engine is rejecting or aborting work."
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Throughput & latency",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "panels": []
     },
     {
       "id": 6,
@@ -309,24 +731,24 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
-        "y": 4
+        "y": 10
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(vllm:generation_tokens_total{job=\"aeon4\"}[1m])",
+          "expr": "sum(rate(vllm:generation_tokens_total{job=\"spark-cu\"}[$__rate_interval]))",
           "legendFormat": "generated"
         },
         {
           "refId": "B",
-          "expr": "rate(vllm:prompt_tokens_by_source_total{job=\"aeon4\",source=\"local_compute\"}[1m])",
-          "legendFormat": "prompt"
+          "expr": "clamp_min(sum(rate(spark_cu_prompt_tokens_total{job=\"spark-cu\"}[$__rate_interval])) - sum(rate(spark_cu_cached_prefix_tokens_total{job=\"spark-cu\"}[$__rate_interval])), 0)",
+          "legendFormat": "prompt computed"
         },
         {
           "refId": "C",
-          "expr": "rate(vllm:prompt_tokens_by_source_total{job=\"aeon4\",source=\"local_cache_hit\"}[1m])",
+          "expr": "sum(rate(spark_cu_cached_prefix_tokens_total{job=\"spark-cu\"}[$__rate_interval]))",
           "legendFormat": "cache hit"
         }
       ],
@@ -350,7 +772,355 @@
         "placement": "bottom",
         "showLegend": true
       },
-      "description": "Work over time: generated tokens (decode), prompt tokens read (prefill) and prompt tokens served from the prefix cache \u2014 cached hits cost almost nothing and show as fast replies."
+      "description": "Live token work: decode tokens generated, uncached prompt tokens computed, and prompt tokens served from the prefix cache (nearly free)."
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Requests & outcomes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(spark_cu_requests_total{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "requests/s"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(spark_cu_request_success_total{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "success/s"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (finish_reason) (rate(spark_cu_requests_by_finish_reason{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "{{finish_reason}}"
+        },
+        {
+          "refId": "D",
+          "expr": "sum(rate(spark_cu_scheduler_total_failed{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "failed/s"
+        },
+        {
+          "refId": "E",
+          "expr": "sum(rate(spark_cu_scheduler_total_cancelled{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "cancelled/s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "Request rate broken down by completion outcome and finish reason. Compare successes with failures and cancellations to spot client disconnects or scheduler errors."
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Request latency (p50 / p95)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "TTFT p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "TTFT p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "e2e p50"
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "e2e p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "End-to-end and time-to-first-token latency percentiles from the request histograms. Tail latency usually tracks prompt length, queueing, or prefill load."
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Prefill / decode / queue time",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(spark_cu_request_prefill_time_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "prefill p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(spark_cu_request_prefill_time_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "prefill p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(vllm:request_decode_time_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "decode p50"
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:request_decode_time_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "decode p95"
+        },
+        {
+          "refId": "E",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:request_queue_time_seconds_bucket{job=\"spark-cu\"}[$__rate_interval])))",
+          "legendFormat": "queue p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "Per-request phase durations: prefill, decode, and scheduler queue wait. Prefill spikes point at long prompts; queue spikes point at batch saturation."
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "Engine & cache",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "panels": []
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "KV pool & prefix cache",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * spark_cu_kv_pool_used_tokens{job=\"spark-cu\"} / clamp_min(spark_cu_kv_pool_total_tokens{job=\"spark-cu\"}, 1)",
+          "legendFormat": "KV used %"
+        },
+        {
+          "refId": "B",
+          "expr": "100 * sum(rate(spark_cu_cached_prefix_tokens_total{job=\"spark-cu\"}[$__rate_interval])) / clamp_min(sum(rate(spark_cu_prompt_tokens_total{job=\"spark-cu\"}[$__rate_interval])), 1e-9)",
+          "legendFormat": "prefix reuse % (window)"
+        },
+        {
+          "refId": "C",
+          "expr": "spark_cu_prefix_cache_entries{job=\"spark-cu\"}",
+          "legendFormat": "prefix entries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "prefix entries"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "Paged KV token occupancy and prefix-cache reuse. The right-axis line is the number of live prefix snapshots; rising KV occupancy with flat reuse means snapshots are accumulating."
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "MTP speculation",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "spark_cu_mtp_acceptance_rate{job=\"spark-cu\"}",
+          "legendFormat": "acceptance rate"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(spark_cu_mtp_accepted_total{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "accepted tok/s"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(spark_cu_mtp_proposed_total{job=\"spark-cu\"}[$__rate_interval]))",
+          "legendFormat": "proposed tok/s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "accepted tok/s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "proposed tok/s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "Speculative decode efficiency: acceptance fraction (left axis) and accepted/proposed draft token rates (right axis)."
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Hardware",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "panels": []
     },
     {
       "id": 7,
@@ -361,10 +1131,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 7,
-        "w": 12,
+        "h": 8,
+        "w": 6,
         "x": 0,
-        "y": 12
+        "y": 36
       },
       "targets": [
         {
@@ -395,11 +1165,11 @@
               },
               {
                 "color": "yellow",
-                "value": 3221225472
+                "value": 10737418240
               },
               {
                 "color": "green",
-                "value": 6442450944
+                "value": 16106127360
               }
             ]
           }
@@ -422,11 +1192,11 @@
                     },
                     {
                       "color": "yellow",
-                      "value": 3221225472
+                      "value": 10737418240
                     },
                     {
                       "color": "green",
-                      "value": 6442450944
+                      "value": 16106127360
                     }
                   ]
                 }
@@ -465,7 +1235,7 @@
         "placement": "bottom",
         "showLegend": true
       },
-      "description": "Used vs available unified memory (122 GB total). The dashed red line is the 10 GiB watchdog threshold on the available line: below it, vision/audio are shed automatically. Sudden jumps in used usually mean a long prompt, a big image, or a cold profile starting."
+      "description": "Used vs available unified memory. The dashed threshold marks the 10 GiB watchdog trigger; below it vision/audio are shed automatically."
     },
     {
       "id": 8,
@@ -476,10 +1246,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 12,
-        "y": 12
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 36
       },
       "targets": [
         {
@@ -508,6 +1278,124 @@
         "showLegend": true
       },
       "description": "GB10 compute busy %. Near 100% during prefill/decode bursts, near 0 when idle. Temperature and power stay in Prometheus (nvidia_gpu_temperature_celsius, nvidia_gpu_power_draw_watts)."
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "GPU temperature",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nvidia_gpu_temperature_celsius",
+          "legendFormat": "temperature"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "GB10 board temperature from nvidia-smi. Sustained >80°C is worth investigating."
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "GPU power & clock",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nvidia_gpu_power_draw_watts",
+          "legendFormat": "power (W)"
+        },
+        {
+          "refId": "B",
+          "expr": "nvidia_gpu_sm_clock_mhz",
+          "legendFormat": "SM clock (MHz)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "custom": {
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "lineWidth": 2
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SM clock (MHz)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: MHz"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom",
+        "showLegend": true
+      },
+      "description": "Board power draw and SM clock. Power near idle with low utilization is normal; power spiking while tok/s stalls indicates a throttled or stalled workload."
     }
   ]
 }

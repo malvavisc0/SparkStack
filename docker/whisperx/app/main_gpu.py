@@ -3,7 +3,7 @@ WhisperX Batch Processing Service for NVIDIA DGX Spark (Blackwell GPU)
 GPU DIARIZATION VERSION - Uses SM_90 spoof for full GPU acceleration
 
 This service provides:
-- Perfect transcription (Whisper large-v3)
+- Perfect transcription (Whisper large-v3-turbo, large-v3 override)
 - Word-level timestamps (Wav2Vec2 alignment)
 - Speaker diarization (pyannote.audio) - GPU ACCELERATED!
 
@@ -16,6 +16,8 @@ import logging
 import os
 import re
 import tempfile
+import time
+import wave
 from contextlib import asynccontextmanager
 from typing import NamedTuple
 
@@ -74,7 +76,11 @@ align_model = None
 diarize_pipeline = None
 diarization_disabled = False
 device = "cuda" if torch.cuda.is_available() else "cpu"
-compute_type = "float16" if device == "cuda" else "int8"
+compute_type = os.getenv(
+    "COMPUTE_TYPE",
+    "int8_float16" if device == "cuda" else "int8",
+)
+MODEL_NAME = os.getenv("MODEL_NAME", "large-v3-turbo")
 DIARIZATION_BACKEND = os.getenv("DIARIZATION_BACKEND", "nemotron").strip().lower()
 NEMOTRON_DIARIZER_URL = os.getenv(
     "NEMOTRON_DIARIZER_URL", "http://nemotron-diarizer:8000"
@@ -87,9 +93,35 @@ NEMOTRON_TIMEOUT = float(os.getenv("NEMOTRON_TIMEOUT", "240"))
 transcribe_lock = asyncio.Lock()
 
 
+def _warm_up() -> None:
+    """Run one short speech clip so VAD and decode kernels are ready before health."""
+    path = os.path.join(os.path.dirname(__file__), "warmup.wav")
+    is_temp = not os.path.exists(path)
+    try:
+        if is_temp:
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                path = tmp.name
+            with wave.open(path, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\x00\x00" * 16000)
+        started = time.monotonic()
+        whisperx_model.transcribe(path, batch_size=16, language="en")
+        logger.info("🔥 Whisper warm-up complete in %.1fs", time.monotonic() - started)
+    except Exception as error:
+        logger.warning("Whisper warm-up failed (first request may be slower): %s", error)
+    finally:
+        if is_temp and path and os.path.exists(path):
+            os.remove(path)
+        gc.collect()
+        if device == "cuda":
+            torch.cuda.empty_cache()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load models on startup"""
+    """Load and warm models on startup"""
     global whisperx_model
 
     logger.info("🚀 Loading WhisperX models (GPU DIARIZATION ENABLED)...")
@@ -103,13 +135,15 @@ async def lifespan(app: FastAPI):
         logger.info(f"   Compute Capability (reported): SM_{cap[0]}{cap[1]}")
 
     # Load Whisper model
-    model_name = os.getenv("MODEL_NAME", "large-v3")
-    logger.info(f"📦 Loading Whisper {model_name}...")
+    logger.info(f"📦 Loading Whisper {MODEL_NAME}...")
     whisperx_model = whisperx.load_model(
-        model_name,
+        MODEL_NAME,
         device=device,
         compute_type=compute_type
     )
+
+    logger.info("🔥 Warming up Whisper %s...", MODEL_NAME)
+    await asyncio.to_thread(_warm_up)
 
     logger.info("✅ WhisperX ready for GPU-accelerated batch processing!")
 
@@ -137,6 +171,7 @@ async def health():
         "status": "healthy" if whisperx_model else "loading",
         "service": "whisperx-batch-gpu",
         "device": device,
+        "compute_type": compute_type,
         "diarization_device": os.getenv("DIARIZATION_DEVICE", device),
         "diarization_backend": DIARIZATION_BACKEND,
         "diarization_model": (
@@ -144,7 +179,7 @@ async def health():
             if DIARIZATION_BACKEND == "nemotron"
             else os.getenv("DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1")
         ),
-        "model": f"whisper-{os.getenv('MODEL_NAME', 'large-v3')}",
+        "model": f"whisper-{MODEL_NAME}",
         "cuda_available": torch.cuda.is_available(),
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "compute_capability": f"SM_{cap[0]}{cap[1]}",
@@ -395,7 +430,7 @@ async def root():
         "platform": "NVIDIA DGX Spark (Blackwell)",
         "endpoint": "POST /transcribe",
         "features": [
-            "Perfect transcription (Whisper large-v3)",
+            "Fast transcription (Whisper large-v3-turbo, large-v3 override)",
             "Word-level timestamps (Wav2Vec2 alignment)",
             "Speaker diarization (Nemotron 3 Diarization sidecar, 8 speakers)",
             "Full GPU acceleration (Blackwell SM_121 → SM_90 spoof)"

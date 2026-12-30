@@ -1,33 +1,27 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Everything this page loads is served from its own origin; the policy below enforces that. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>SparkStack — self-hosted AI server stack for NVIDIA DGX Spark</title>
-  <meta name="description" content="Open-source Docker Compose stack and CLI that turns an NVIDIA DGX Spark into a private LAN AI server: seven local models, one OpenAI-compatible gateway, and LibreChat with web research, RAG, code sandbox, voice and FLUX.3 images.">
-  <meta name="color-scheme" content="dark">
+  <title>SparkStack — Private AI server stack for NVIDIA DGX Spark</title>
+  <meta name="description" content="Self-hosted Docker Compose stack and CLI for NVIDIA DGX Spark (128 GB unified memory): seven pinned model endpoints behind one OpenAI-compatible gateway, with LibreChat, RAG, web research, voice, FLUX.3 images, a code sandbox and ops dashboards.">
   <meta name="theme-color" content="#080b0d">
-  <link rel="canonical" href="https://malvavisc0.github.io/SparkStack/">
-
+  <meta property="og:title" content="SparkStack — Private AI server stack for NVIDIA DGX Spark">
+  <meta property="og:description" content="Turn a 128 GB NVIDIA DGX Spark into a private LAN AI server: seven pinned model endpoints behind one OpenAI-compatible gateway, with LibreChat, RAG, research, voice, FLUX.3 images and ops.">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="SparkStack">
-  <meta property="og:title" content="SparkStack — self-hosted AI server stack for NVIDIA DGX Spark">
-  <meta property="og:description" content="Open-source Docker Compose stack that turns a 128 GB NVIDIA DGX Spark into a private LAN AI server: seven local models, one OpenAI-compatible API gateway, and a full team web workspace.">
   <meta property="og:url" content="https://malvavisc0.github.io/SparkStack/">
-  <meta property="og:image" content="https://malvavisc0.github.io/SparkStack/assets/img/og.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SparkStack — open-source Docker Compose stack that turns an NVIDIA DGX Spark into a private AI server: 7 local models on 128 GB unified memory, one OpenAI API gateway (:4000) for your LAN, and LibreChat with RAG, web research and sandboxed code execution.">
+  <meta property="og:image" content="https://malvavisc0.github.io/SparkStack/assets/img/og.jpg">
+  <meta property="og:image:width" content="1792">
+  <meta property="og:image:height" content="1008">
   <meta name="twitter:card" content="summary_large_image">
-
-  <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/SpaceGrotesk-Variable-Latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/IBMPlexSans-400-Latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/IBMPlexMono-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
-  <!-- Not deferred on purpose: its first line marks the document as scripted before first paint. -->
   <script src="main.js"></script>
 </head>
 <body>
@@ -35,850 +29,783 @@
 
   <header class="bar">
     <div class="wrap bar__in">
-      <a class="brand" href="#top" aria-label="SparkStack, back to top">
-        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 25.5 10.5v11L16 27 6.5 21.5v-11ZM6.5 10.5 16 16l9.5-5.5M16 16v11"/></svg>
-        <span>SparkStack</span>
+      <a class="brand" href="#top" aria-label="SparkStack home">
+        <svg class="brand__mark" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+          <path d="M14 2.5 24 8.2v11.6L14 25.5 4 19.8V8.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M4 8.2 14 14l10-5.8M14 14v11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" opacity=".55"/>
+          <circle cx="14" cy="14" r="2.6" fill="currentColor"/>
+        </svg>
+        <span class="brand__name">SparkStack</span>
       </a>
-      <button class="nav-toggle needs-js" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
-      <nav class="bar__nav" id="site-nav" aria-label="Sections">
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav class="nav" id="site-nav" aria-label="Sections">
         <a href="#arch">Architecture</a>
         <a href="#box">Models</a>
-        <a href="#endpoints">Endpoints</a>
+        <a href="#connect">Connect</a>
         <a href="#install">Install</a>
-        <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">Docs</a>
+        <a href="https://github.com/malvavisc0/SparkStack/tree/main/docs" target="_blank" rel="noopener">Docs</a>
       </nav>
-      <a class="btn btn--ghost btn--small" href="https://github.com/malvavisc0/SparkStack">GitHub <svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5l7-7M4 2.5h5.5V8"/></svg></a>
+      <a class="btn btn--ghost btn--sm" href="https://github.com/malvavisc0/SparkStack" target="_blank" rel="noopener">GitHub <span aria-hidden="true">&#8599;</span></a>
     </div>
   </header>
 
   <main id="main">
+    <!-- ── HERO ─────────────────────────────────────────────────────────────── -->
+    <section class="hero" id="top">
+      <div class="wrap hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>NVIDIA DGX Spark &middot; 128 GB unified memory &middot; MIT</p>
+          <h1 class="hero__title">Turn a DGX Spark <span class="hero__accent">into an AI server.</span></h1>
+          <p class="hero__lede">Run chat, vision, speech, images, research and code on your own hardware. SparkStack connects seven local model endpoints to one OpenAI-compatible gateway and a ready-to-use workspace—without sending inference to the cloud.</p>
+          <ul class="hero__claims">
+            <li><strong>One private workspace.</strong> LibreChat with RAG, research, voice and code.</li>
+            <li><strong>One API for your tools.</strong> OpenAI and Anthropic-compatible routes with virtual keys.</li>
+            <li><strong>One controlled memory budget.</strong> Six resident endpoints; images start on demand.</li>
+          </ul>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#install">Install on your Spark</a>
+            <a class="btn btn--ghost" href="https://github.com/malvavisc0/SparkStack" target="_blank" rel="noopener">View on GitHub <span aria-hidden="true">&#8599;</span></a>
+          </div>
+        </div>
 
-    <!-- Hero: the box and its bus -->
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="wrap">
-        <div class="hero__grid">
-          <div class="hero__copy">
-            <p class="eyebrow">Open-source Docker stack · for NVIDIA DGX Spark</p>
-            <h1 class="hero__title" id="hero-title">Turn a DGX Spark <span class="accent">into a private AI server.</span></h1>
-
-            <p class="hero__lede">SparkStack is a self-hosted Docker Compose stack and CLI that wires seven local AI models, an OpenAI-compatible API gateway and a team web workspace into one 128&nbsp;GB Spark. <strong>One install command. One LAN address. No cloud API bills.</strong></p>
-
-            <p class="hero__actions">
-              <a class="btn btn--solid" href="#install">Install on your Spark</a>
-              <a class="btn btn--ghost" href="https://github.com/malvavisc0/SparkStack">View on GitHub <svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5l7-7M4 2.5h5.5V8"/></svg></a>
-            </p>
-
-            <p class="hero__quick"><span aria-hidden="true">$</span> <code>git clone https://github.com/malvavisc0/SparkStack.git</code></p>
+        <aside class="deck" aria-label="SparkStack system overview">
+          <div class="deck__visual">
+            <img
+              src="assets/img/spark-ai-server-800.webp"
+              srcset="assets/img/spark-ai-server-480.webp 480w, assets/img/spark-ai-server-800.webp 800w"
+              sizes="(max-width: 62rem) 100vw, 560px"
+              width="800" height="800" decoding="async" fetchpriority="high"
+              alt="A compact desktop AI computer with its chassis opened and illuminated copper light streams rising above a walnut table">
+            <div class="deck__bar">
+              <span class="deck__host">sparkstack://local</span>
+            </div>
           </div>
 
-          <figure class="deck" aria-labelledby="deck-title">
-            <figcaption class="deck__bar" id="deck-title">
-              <span class="deck__path">sparkstack://local</span>
-              <span class="deck__state"><span class="led led--ok" aria-hidden="true"></span>ready</span>
-            </figcaption>
-
-            <div class="deck__body">
-              <div class="deck__mem">
-                <p class="deck__mem-head"><span>Unified memory</span><span>128 GB</span></p>
-                <div class="deck__mem-bar" role="img" aria-label="Memory budget: 55 GB AEON4 chat and vision, 25 GB utility, audio, apps and status, 20 GB image generation on demand, 28 GB headroom.">
-                  <span class="mem mem--chat"></span>
-                  <span class="mem mem--util"></span>
-                  <span class="mem mem--cold"></span>
-                  <span class="mem mem--free"></span>
-                </div>
-                <ul class="deck__key" role="list">
-                  <li><span class="key-dot key-dot--chat" aria-hidden="true"></span>chat + vision 55</li>
-                  <li><span class="key-dot key-dot--util" aria-hidden="true"></span>other services 25</li>
-                  <li><span class="key-dot key-dot--cold" aria-hidden="true"></span>images on demand 20</li>
-                  <li><span class="key-dot key-dot--free" aria-hidden="true"></span>headroom 28</li>
-                </ul>
+          <div class="deck__body">
+            <div class="deck__mem">
+              <div class="deck__mem-head">
+                <span>Unified memory budget</span>
+                <span class="deck__mem-total">128 GB</span>
               </div>
-
-              <ul class="deck__services" role="list">
-                <li class="svc">
-                  <span class="svc__port">:9193</span>
-                  <span class="svc__name">Chat + vision</span>
-                  <span class="svc__meta">AEON4 chat</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:9194</span>
-                  <span class="svc__name">Decisions</span>
-                  <span class="svc__meta">d1-2B · 2 GB</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:9195</span>
-                  <span class="svc__name">Embeddings</span>
-                  <span class="svc__meta">Gemma 2 · 0.8 GB</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:9198</span>
-                  <span class="svc__name">Reranking</span>
-                  <span class="svc__meta">Qwen3 · 0.6 GB</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:9196</span>
-                  <span class="svc__name">Images</span>
-                  <span class="svc__meta">FLUX.3 · 26 GB</span>
-                  <span class="led led--cold" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:9191</span>
-                  <span class="svc__name">Speech-to-text</span>
-                  <span class="svc__meta">WhisperX · 3 GB</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:9192</span>
-                  <span class="svc__name">Text-to-speech</span>
-                  <span class="svc__meta">ZONOS3 · 1.85 GB</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:4000</span>
-                  <span class="svc__name">Gateway</span>
-                  <span class="svc__meta">auth · all APIs</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:3080</span>
-                  <span class="svc__name">Web chat</span>
-                  <span class="svc__meta">LibreChat · chat + RAG</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
-                <li class="svc">
-                  <span class="svc__port">:919x</span>
-                  <span class="svc__name">Operations</span>
-                  <span class="svc__meta">status · logs</span>
-                  <span class="led led--ok" aria-hidden="true"></span>
-                </li>
+              <div class="deck__track" role="img" aria-label="128 GB unified memory budget: 87 GB chat and KV cache, 25 GB other services, 16 GB headroom, with images cold on demand for roughly 15 GB">
+                <span class="deck__seg deck__seg--chat"></span>
+                <span class="deck__seg deck__seg--util"></span>
+                <span class="deck__seg deck__seg--free">
+                  <span class="deck__seg-cold" aria-hidden="true"></span>
+                </span>
+              </div>
+              <ul class="deck__key">
+                <li><i class="sw sw--chat" aria-hidden="true"></i>chat + KV <strong>87</strong></li>
+                <li><i class="sw sw--util" aria-hidden="true"></i>services <strong>25</strong></li>
+                <li><i class="sw sw--free" aria-hidden="true"></i>headroom <strong>16</strong></li>
+                <li><i class="sw sw--cold" aria-hidden="true"></i>images cold <strong>~15</strong></li>
               </ul>
             </div>
 
-            <div class="deck__foot"><span>1 Docker stack · 1 LAN address</span><span>watchdog: opt-in</span></div>
-          </figure>
-        </div>
+            <div class="deck__services">
+              <div class="svc" data-tier="chat" tabindex="0">
+                <span class="svc__port">:9193</span>
+                <span class="svc__name">Chat + vision</span>
+                <span class="svc__meta">95B &middot; 512K context</span>
+                <span class="led led--live" aria-label="resident"></span>
+              </div>
+              <div class="svc" data-tier="util" tabindex="0">
+                <span class="svc__port">:9191+</span>
+                <span class="svc__name">Speech</span>
+                <span class="svc__meta">Transcription &middot; 27 voices</span>
+                <span class="led led--live" aria-label="resident"></span>
+              </div>
+              <div class="svc svc--cold" data-tier="cold" tabindex="0">
+                <span class="svc__port">:9196</span>
+                <span class="svc__name">Images</span>
+                <span class="svc__meta">FLUX.3 &middot; on demand</span>
+                <span class="led led--cold" aria-label="cold, on demand"></span>
+              </div>
+              <div class="svc" data-tier="util" tabindex="0">
+                <span class="svc__port">:4000</span>
+                <span class="svc__name">API gateway</span>
+                <span class="svc__meta">OpenAI + Anthropic &middot; keys</span>
+                <span class="led led--live" aria-label="included"></span>
+              </div>
+              <div class="svc" data-tier="util" tabindex="0">
+                <span class="svc__port">:3080</span>
+                <span class="svc__name">Workspace</span>
+                <span class="svc__meta">RAG &middot; research &middot; code</span>
+                <span class="led led--live" aria-label="included"></span>
+              </div>
+              <div class="svc" data-tier="util" tabindex="0">
+                <span class="svc__port">:919x</span>
+                <span class="svc__name">Operations</span>
+                <span class="svc__meta">Health &middot; logs &middot; metrics</span>
+                <span class="led led--live" aria-label="included"></span>
+              </div>
+            </div>
 
-        <h2 class="visually-hidden">What SparkStack gives you</h2>
-        <ul class="uses" role="list">
-          <li class="use">
-            <h3 class="use__title">One LAN API for apps &amp; agents</h3>
-            <p class="use__text">Point coding agents, scripts and internal apps at one OpenAI-compatible gateway (<code>:4000</code>). One base URL, one key.</p>
-          </li>
-          <li class="use">
-            <h3 class="use__title">Private team workspace</h3>
-            <p class="use__text">LibreChat (<code>:3080</code>) with local accounts, self-hosted web research, file-search RAG and a no-internet code sandbox.</p>
-          </li>
-          <li class="use">
-            <h3 class="use__title">Local voice &amp; image generation</h3>
-            <p class="use__text">Speaker-labelled transcription, 27-voice streaming TTS and on-demand FLUX.3 image generation — all on the box.</p>
-          </li>
-          <li class="use">
-            <h3 class="use__title">Sized for 128&nbsp;GB, ready to run</h3>
-            <p class="use__text">One <code>./sparkstack.sh</code> CLI handles downloads, builds, smoke tests, reboot persistence, Prometheus/Grafana dashboards and an opt-in memory watchdog.</p>
-          </li>
-        </ul>
-        <div class="bench" aria-label="Measured performance on NVIDIA DGX Spark">
-          <ul class="bench__list" role="list">
-            <li class="bench__item">
-              <span class="bench__val">≈ 4.3k tok/s</span>
-              <span class="bench__label">prefill · 100K turn in ~20&nbsp;s</span>
-            </li>
-            <li class="bench__item">
-              <span class="bench__val">≈ 70 tok/s</span>
-              <span class="bench__label">AEON4 35B MoE · DFlash2</span>
-            </li>
-            <li class="bench__item">
-              <span class="bench__val">0.09&nbsp;s</span>
-              <span class="bench__label">typed decision · 0 out tokens</span>
-            </li>
-            <li class="bench__item">
-              <span class="bench__val">30&nbsp;ms</span>
-              <span class="bench__label">cross-encoder rerank · 3 docs</span>
-            </li>
-            <li class="bench__item">
-              <span class="bench__val">≈ 0.8&nbsp;s</span>
-              <span class="bench__label">TTS first audio · CPU-only</span>
-            </li>
-            <li class="bench__item">
-              <span class="bench__val">≈ 8&nbsp;s</span>
-              <span class="bench__label">FLUX.3 1024² · NVFP4</span>
-            </li>
-          </ul>
-          <p class="bench__note">Measured on a DGX&nbsp;Spark · <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">timings &amp; evidence in the docs <span aria-hidden="true">→</span></a></p>
-        </div>
+            <div class="deck__foot">
+              <span>Local inference &middot; 1 gateway</span>
+              <span class="deck__hint">images on demand</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="wrap bench" aria-label="Measured performance on DGX Spark">
+        <dl class="bench__list">
+          <div class="bench__item">
+            <dt class="bench__label">95B MoE decode &middot; EAGLE-3</dt>
+            <dd class="bench__val">90&ndash;133 <span class="bench__unit">tok/s</span></dd>
+          </div>
+          <div class="bench__item">
+            <dt class="bench__label">Prefill &middot; 244K turn in ~24 s</dt>
+            <dd class="bench__val">&approx; 10.4k <span class="bench__unit">tok/s</span></dd>
+          </div>
+          <div class="bench__item">
+            <dt class="bench__label">FLUX.3 1024&sup2; warm &middot; chat stopped</dt>
+            <dd class="bench__val">&approx; 8 <span class="bench__unit">s</span></dd>
+          </div>
+          <div class="bench__item">
+            <dt class="bench__label">TTS first audio &middot; CPU-only</dt>
+            <dd class="bench__val">&approx; 0.8 <span class="bench__unit">s</span></dd>
+          </div>
+        </dl>
+        <p class="bench__note"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/chat-api.md" target="_blank" rel="noopener">Measured on a DGX Spark (GB10) &middot; timings &amp; evidence in the docs <span aria-hidden="true">&#8594;</span></a></p>
       </div>
     </section>
 
-    <!-- Architecture -->
-    <section class="section" id="arch" aria-labelledby="arch-title">
+    <!-- ── ARCHITECTURE ─────────────────────────────────────────────────────── -->
+    <section class="sec" id="arch">
       <div class="wrap">
-        <header class="head">
-          <p class="label">Architecture</p>
-          <h2 id="arch-title">Built for a real homelab network.</h2>
-          <p class="head__lede">Drop SparkStack onto your LAN and point existing tools at one host. Helpers and the sandbox stay on internal Docker networks; an optional outbound-only Cloudflare Tunnel adds remote access without opening firewall ports.</p>
+        <header class="sec__head">
+          <div>
+            <p class="kicker">Architecture</p>
+            <h2 class="sec__title">One box, three trust zones.</h2>
+          </div>
+          <div class="sec__lede-group">
+            <p class="sec__brand">The Spark is the server. SparkStack is everything it serves.</p>
+            <p class="sec__lede">Gateway and UI at the front; models on the LAN; helpers and the code sandbox sealed inside private Docker networks.</p>
+          </div>
         </header>
 
         <figure class="arch" aria-labelledby="arch-cap">
-          <figcaption class="arch__bar" id="arch-cap">
-            <span>Network topology &amp; trust boundaries</span>
-            <span class="arch__legend">
-              <span><i class="arch__dot arch__dot--lan" aria-hidden="true"></i>LAN-exposed</span>
-              <span><i class="arch__dot arch__dot--priv" aria-hidden="true"></i>internal-only</span>
-              <span><i class="arch__dot arch__dot--opt" aria-hidden="true"></i>opt-in</span>
-            </span>
-          </figcaption>
+          <div class="arch__top">
+            <span class="arch__label">Network topology &amp; trust boundaries</span>
+            <ul class="arch__legend" aria-label="Zone legend">
+              <li><i class="sw sw--lan" aria-hidden="true"></i>LAN-exposed</li>
+              <li><i class="sw sw--int" aria-hidden="true"></i>internal-only</li>
+              <li><i class="sw sw--opt" aria-hidden="true"></i>opt-in</li>
+            </ul>
+          </div>
 
           <div class="arch__flow">
-            <!-- Tier 1: Clients & ingress -->
-            <div class="arch__tier arch__tier--2">
-              <div class="arch__node arch__node--lan">
-                <p class="arch__kicker">Trusted LAN clients</p>
-                <h3 class="arch__name">Apps, coding agents &amp; browsers</h3>
-                <p class="arch__desc">Kilo, Cline, OpenCode, Continue, Home Assistant, n8n, Python / OpenAI SDKs, and laptops on your network.</p>
+            <div class="arch__tier arch__tier--2" aria-label="Clients and remote access">
+              <div class="node node--lan">
+                <span class="node__meta">Trusted LAN clients</span>
+                <h3 class="node__title">Apps, coding agents &amp; browsers</h3>
+                <p class="node__desc">SDKs, CLI coding agents, local web workspaces and LAN automation.</p>
               </div>
-              <div class="arch__node arch__node--opt">
-                <p class="arch__kicker">Optional · profile: tunnel</p>
-                <h3 class="arch__name">Remote access via Cloudflare Tunnel</h3>
-                <p class="arch__desc">Outbound-only <code>cloudflared</code> with edge TLS. Publishes LibreChat on <code>/</code> (and optionally LiteLLM on a separate API hostname) — zero port-forwarding.</p>
-              </div>
-            </div>
-
-            <div class="arch__conn" aria-hidden="true">
-              <span>HTTP on LAN · gateway Bearer key · UI local accounts · ops dashboards unauthenticated</span>
-            </div>
-
-            <!-- Tier 2: Front door -->
-            <div class="arch__tier arch__tier--3">
-              <div class="arch__node arch__node--lan">
-                <p class="arch__kicker">:4000 · OpenAI-compatible</p>
-                <h3 class="arch__name">LiteLLM API Gateway</h3>
-                <p class="arch__desc">One base URL for all AI endpoints. Enforces <code>LITELLM_MASTER_KEY</code> or Postgres-backed virtual keys with model allow-lists &amp; rate limits.</p>
-              </div>
-              <div class="arch__node arch__node--lan">
-                <p class="arch__kicker">:3080 · browser UI</p>
-                <h3 class="arch__name">LibreChat Workspace</h3>
-                <p class="arch__desc">Local accounts, research preset, web search, RAG file citations, voice in/out, code execution and Flux image agents.</p>
-              </div>
-              <div class="arch__node arch__node--lan">
-                <p class="arch__kicker">:9190 · :9197 · :9199 · :9200</p>
-                <h3 class="arch__name">Status, Logs &amp; Metrics</h3>
-                <p class="arch__desc">Gatus health board (:9190), Dozzle container logs (:9197), Prometheus 30-day metrics (:9199) and Grafana Spark dashboards (:9200). All unauthenticated on the LAN; Dozzle allows container actions and shell <code>exec</code> via <code>docker.sock</code>.</p>
-              </div>
-            </div>
-
-            <!-- Tier 3: Local models (published to the LAN) -->
-            <div class="arch__tier arch__tier--1">
-              <div class="arch__node arch__node--lan">
-                <p class="arch__kicker">LAN-exposed · :9191–:9196 · :9198</p>
-                <h3 class="arch__name">7 Local AI Models</h3>
-                <p class="arch__desc">AEON4 vLLM (<code>:9193</code>, enforces <code>LITELLM_MASTER_KEY</code>), d1-2B (<code>:9194</code>), EmbeddingGemma&nbsp;2 (<code>:9195</code>), Qwen3-Reranker (<code>:9198</code>), WhisperX + Nemotron&nbsp;3 (<code>:9191</code>), ZONOS3 TTS (<code>:9192</code>), and cold FLUX.3 ComfyUI (<code>:9196</code>). All except <code>:9193</code> are unauthenticated on the LAN — rely on firewall/VPN isolation.</p>
+              <div class="node node--opt">
+                <span class="node__meta">Optional &middot; profile: tunnel</span>
+                <h3 class="node__title">Remote access via Cloudflare Tunnel</h3>
+                <p class="node__desc">Outbound-only edge TLS for LibreChat (and optionally LiteLLM); zero port-forwarding.</p>
               </div>
             </div>
 
             <div class="arch__conn" aria-hidden="true">
-              <span>Private Docker Compose networks · helpers &amp; sandbox have no host ports</span>
+              <span>LAN HTTP &middot; gateway key &middot; UI accounts &#8595;</span>
             </div>
 
-            <!-- Tier 4: Helpers & sandbox (no host ports) -->
-            <div class="arch__tier arch__tier--2">
-              <div class="arch__node arch__node--priv">
-                <p class="arch__kicker">Internal-only · no host ports</p>
-                <h3 class="arch__name">Research &amp; RAG Helpers</h3>
-                <p class="arch__desc">SearXNG metasearch, Lightpanda headless browser (<code>--block-private-networks</code>), Docling PDF/DOCX OCR, pgvector RAG + rerank and Meilisearch.</p>
+            <div class="arch__tier arch__tier--3" aria-label="Front door">
+              <div class="node node--lan">
+                <span class="node__meta">:4000 &middot; OpenAI + Anthropic</span>
+                <h3 class="node__title">LiteLLM API Gateway</h3>
+                <p class="node__desc">One host and key for model and pass-through routes, with virtual keys and rate limits.</p>
               </div>
-              <div class="arch__node arch__node--priv">
-                <p class="arch__kicker">Isolated network · zero egress</p>
-                <h3 class="arch__name">Sandboxed Code Execution</h3>
-                <p class="arch__desc">Python&nbsp;3.12 (numpy, pandas, matplotlib) + bash + <code>jq</code>. No internet access, non-root user, read-only rootfs, 2&nbsp;CPU / 3&nbsp;GB limit.</p>
+              <div class="node node--lan">
+                <span class="node__meta">:3080 &middot; browser UI</span>
+                <h3 class="node__title">LibreChat Workspace</h3>
+                <p class="node__desc">Local accounts, web research with citations, document RAG, code sandbox and voice.</p>
+              </div>
+              <div class="node node--lan">
+                <span class="node__meta">:9190 &middot; :9197 &middot; :9199 &middot; :9200</span>
+                <h3 class="node__title">Status, Logs &amp; Metrics</h3>
+                <p class="node__desc">Gatus health, Dozzle container logs, Prometheus scrapes and Grafana dashboards.</p>
+              </div>
+            </div>
+
+            <div class="arch__conn" aria-hidden="true">
+              <span>Gateway proxy &middot; or direct LAN :919x (unauthenticated) &#8595;</span>
+            </div>
+
+            <div class="arch__tier arch__tier--1" aria-label="Local model endpoints">
+              <div class="node node--lan node--wide">
+                <div class="node__wide-copy">
+                  <span class="node__meta">LAN-exposed &middot; :9191&ndash;:9196 &middot; :9198</span>
+                  <h3 class="node__title">7 Local Model Endpoints</h3>
+                  <p class="node__desc">Chat + vision, decisions, embeddings, rerank, speech-to-text, CPU TTS and cold FLUX.3 images.</p>
+                </div>
+                <div class="node__chips" aria-hidden="true">
+                  <span>:9193</span><span>:9194</span><span>:9195</span><span>:9198</span><span>:9196</span><span>:9191</span><span>:9192</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="arch__conn" aria-hidden="true">
+              <span>Private Docker Compose networks &middot; helpers &amp; sandbox have no host ports &#8595;</span>
+            </div>
+
+            <div class="arch__tier arch__tier--2" aria-label="Internal helpers and sandbox">
+              <div class="node node--int">
+                <span class="node__meta">Internal-only &middot; no host ports</span>
+                <h3 class="node__title">Research &amp; RAG Helpers</h3>
+                <p class="node__desc">ddgs/SearXNG search, Lightpanda headless browser, Docling OCR, pgvector RAG and Meilisearch.</p>
+              </div>
+              <div class="node node--int">
+                <span class="node__meta">Isolated code network &middot; internet egress</span>
+                <h3 class="node__title">Sandboxed Code Execution</h3>
+                <p class="node__desc">Python 3.12, bash and <code>jq</code> with scientific/media toolchain; non-root, 8 GB / 4 CPU / 512 PID caps.</p>
               </div>
             </div>
           </div>
+
+          <figcaption id="arch-cap" class="sr-only">Clients on the LAN reach the LiteLLM gateway, LibreChat, status dashboards and direct model endpoints. Research helpers and the code sandbox stay inside private Docker Compose networks with no host ports. An optional Cloudflare Tunnel exposes LibreChat outbound without port-forwarding.</figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- 01 -->
-    <section class="section" id="box" aria-labelledby="box-title">
+    <!-- ── MODELS & MEMORY ──────────────────────────────────────────────────── -->
+    <section class="sec" id="box">
       <div class="wrap">
-        <header class="head">
-          <p class="label">Models &amp; memory</p>
-          <h2 id="box-title">Seven local models, budgeted for 128&nbsp;GB.</h2>
-          <p class="head__lede">Running multiple models on unified memory usually means hand-tuning quantizations and fighting freezes. SparkStack pre-budgets all seven around a 384K-context chat anchor: the <strong>ship set</strong> is the default profiles <code>install</code> starts, with images kept cold until needed. Weights below are model files on disk; the runtime budget is what loads into 128&nbsp;GB of unified memory.</p>
+        <header class="sec__head">
+          <div>
+            <p class="kicker">Models &amp; memory</p>
+            <h2 class="sec__title">Seven model endpoints. One 128 GB budget.</h2>
+          </div>
+          <p class="sec__lede">Six start with the ship set — chat, decisions, embeddings, rerank, speech-to-text and TTS. FLUX.3 images stays cold until needed. Chat is the memory anchor; the opt-in watchdog sheds least critical services first when memory tightens.</p>
         </header>
 
-        <table class="manifest" role="table">
-          <caption class="visually-hidden">Packing list: each service with its port, model, weights on disk and startup profile</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th class="c-port" scope="col" role="columnheader">Port</th>
-              <th class="c-service" scope="col" role="columnheader">Service</th>
-              <th scope="col" role="columnheader">Model</th>
-              <th class="c-weights num" scope="col" role="columnheader">Weights</th>
-              <th class="c-profile end" scope="col" role="columnheader">Profile</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9193</td>
-              <th class="manifest__service" scope="row" role="rowheader">Chat + vision</th>
-              <td class="manifest__model" role="cell">AEON4-35B-A3B-LIBERATED-NVFP4 <span>· 35B MoE, 3B active, 384K, DFlash2</span></td>
-              <td class="num" role="cell">~69 GB</td>
-              <td class="end" role="cell"><span class="tag tag--ship">Ship set</span></td>
-            </tr>
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9194</td>
-              <th class="manifest__service" scope="row" role="rowheader">Decisions</th>
-              <td class="manifest__model" role="cell">d1-2B <span>· reads text, images and video</span></td>
-              <td class="num" role="cell">~2.0 GB</td>
-              <td class="end" role="cell"><span class="tag tag--ship">Ship set</span></td>
-            </tr>
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9195</td>
-              <th class="manifest__service" scope="row" role="rowheader">Embeddings</th>
-              <td class="manifest__model" role="cell">EmbeddingGemma 2 <span>· 768-dim, multimodal</span></td>
-              <td class="num" role="cell">~825 MB</td>
-              <td class="end" role="cell"><span class="tag tag--ship">Ship set</span></td>
-            </tr>
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9198</td>
-              <th class="manifest__service" scope="row" role="rowheader">Reranking</th>
-              <td class="manifest__model" role="cell">Qwen3-Reranker-0.6B <span>· cross-encoder</span></td>
-              <td class="num" role="cell">~610 MB</td>
-              <td class="end" role="cell"><span class="tag tag--ship">Ship set</span></td>
-            </tr>
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9196</td>
-              <th class="manifest__service" scope="row" role="rowheader">Images</th>
-              <td class="manifest__model" role="cell">FLUX.3 Image Klein NVFP4 + BF16 <span>· ComfyUI · batch · edits</span></td>
-              <td class="num" role="cell">~26 GB</td>
-              <td class="end" role="cell"><span class="tag tag--cold">Cold</span></td>
-            </tr>
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9191</td>
-              <th class="manifest__service" scope="row" role="rowheader">Speech-to-text</th>
-              <td class="manifest__model" role="cell">Whisper large-v3 + Nemotron 3 <span>· word timings, up to 8 speakers</span></td>
-              <td class="num" role="cell">~3 GB</td>
-              <td class="end" role="cell"><span class="tag tag--ship">Ship set</span></td>
-            </tr>
-            <tr role="row">
-              <td class="manifest__port" role="cell">:9192</td>
-              <th class="manifest__service" scope="row" role="rowheader">Text-to-speech</th>
-              <td class="manifest__model" role="cell">ZONOS3-Mini <span>· 27 voices, CPU-only, streaming MP3</span></td>
-              <td class="num" role="cell">~1.85 GB</td>
-              <td class="end" role="cell"><span class="tag tag--ship">Ship set</span></td>
-            </tr>
-          </tbody>
-          <tfoot role="rowgroup">
-            <tr class="manifest__total" role="row">
-              <td role="cell"></td>
-              <th scope="row" role="rowheader">Total weights</th>
-              <td role="cell"></td>
-              <td class="num" role="cell">≈ 103 GB</td>
-              <td role="cell"></td>
-            </tr>
-          </tfoot>
-        </table>
+        <div class="panel-table">
+          <table class="manifest">
+            <thead>
+              <tr>
+                <th scope="col">Port</th>
+                <th scope="col">Service</th>
+                <th scope="col">Model &amp; route</th>
+                <th scope="col" class="num">Weights</th>
+                <th scope="col" class="end">Profile</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="manifest__port">:9193</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/chat-api.md" target="_blank" rel="noopener">Chat + vision <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">NemoChonk 95B-A7B <span class="manifest__detail">&middot; 6.7B active, 512K, EAGLE-3 &middot; API <code>sparkstack-chat</code></span></td>
+                <td class="num">~60 GB</td>
+                <td class="end"><span class="tag tag--ship">Ship set</span></td>
+              </tr>
+              <tr>
+                <td class="manifest__port">:9194</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/decisions-api.md" target="_blank" rel="noopener">Decisions <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">d1-2B <span class="manifest__detail">&middot; zero-token typed routing (text, image, video)</span></td>
+                <td class="num">~2.0 GB</td>
+                <td class="end"><span class="tag tag--ship">Ship set</span></td>
+              </tr>
+              <tr>
+                <td class="manifest__port">:9195</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/embeddings-api.md" target="_blank" rel="noopener">Embeddings <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">EmbeddingGemma 2 <span class="manifest__detail">&middot; 768-d multimodal</span></td>
+                <td class="num">~825 MB</td>
+                <td class="end"><span class="tag tag--ship">Ship set</span></td>
+              </tr>
+              <tr>
+                <td class="manifest__port">:9198</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/reranking-api.md" target="_blank" rel="noopener">Reranking <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">Qwen3-Reranker-0.6B <span class="manifest__detail">&middot; cross-encoder RAG &amp; search scoring</span></td>
+                <td class="num">~610 MB</td>
+                <td class="end"><span class="tag tag--ship">Ship set</span></td>
+              </tr>
+              <tr>
+                <td class="manifest__port">:9196</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/image-api.md" target="_blank" rel="noopener">Images <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">FLUX.3 Image Klein NVFP4/BF16 <span class="manifest__detail">&middot; ComfyUI, edits &amp; hires</span></td>
+                <td class="num">~26 GB</td>
+                <td class="end"><span class="tag tag--cold">Cold</span></td>
+              </tr>
+              <tr>
+                <td class="manifest__port">:9191</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/speech-to-text-api.md" target="_blank" rel="noopener">Speech-to-text <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">Whisper large-v3-turbo + Nemotron 3 <span class="manifest__detail">&middot; speakers &amp; word timings</span></td>
+                <td class="num">~2.0 GB</td>
+                <td class="end"><span class="tag tag--ship">Ship set</span></td>
+              </tr>
+              <tr>
+                <td class="manifest__port">:9192</td>
+                <th scope="row" class="manifest__service"><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/text-to-speech-api.md" target="_blank" rel="noopener">Text-to-speech <span class="manifest__arrow" aria-hidden="true">&#8594;</span></a></th>
+                <td class="manifest__model">ZONOS3-Mini <span class="manifest__detail">&middot; 27 preset voices, CPU-only streaming</span></td>
+                <td class="num">~1.85 GB</td>
+                <td class="end"><span class="tag tag--ship">Ship set</span></td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="manifest__total">
+                <td></td>
+                <th scope="row"></th>
+                <td></td>
+                <td class="num">&approx; 94 GB</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p class="manifest__note">Core weights &approx; 94 GB. Plan ~110 GB of downloaded models including caches and add-ons, and ~230 GB free disk. Sources and licenses in the <a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/models.md" target="_blank" rel="noopener">models guide</a>.</p>
 
-        <div class="logos" role="region" aria-label="Built with">
-          <p class="logos__label">Built with</p>
-          <ul class="logos__row" role="list">
-            <li class="logo"><img src="assets/img/logos/qwen.png" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Qwen 4</span></li>
-            <li class="logo"><img src="assets/img/logos/vllm.png" width="256" height="256" loading="lazy" decoding="async" alt=""><span>vLLM</span></li>
-            <li class="logo"><img src="assets/img/logos/librechat.png" width="256" height="256" loading="lazy" decoding="async" alt=""><span>LibreChat</span></li>
-            <li class="logo"><img src="assets/img/logos/docling.png" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Docling</span></li>
-            <li class="logo"><img src="assets/img/logos/lightpanda.png" width="200" height="200" loading="lazy" decoding="async" alt=""><span>Lightpanda</span></li>
-            <li class="logo"><img src="assets/img/logos/searxng.png" width="256" height="256" loading="lazy" decoding="async" alt=""><span>SearXNG</span></li>
-          </ul>
+        <div class="upstream" aria-label="Built on open-source projects">
+          <span class="upstream__label">Built on</span>
+          <p class="upstream__list">LiteLLM &middot; LibreChat &middot; spark.cu &middot; llama.cpp &middot; ComfyUI &middot; WhisperX &middot; ZONOS3 &middot; Docling &middot; Lightpanda &middot; Meilisearch &middot; Gatus &middot; Grafana &middot; Prometheus</p>
         </div>
 
         <figure class="budget" data-state="ship">
-          <figcaption class="budget__head">
-            <span class="budget__title">At runtime — the 128 GB budget</span>
-            <span class="budget__toggle needs-js" role="group" aria-label="Profiles running">
+          <div class="budget__head">
+            <div>
+              <span class="budget__label">128 GB unified memory plan</span>
+              <p class="budget__sub">Toggle profiles to inspect headroom and watchdog pressure.</p>
+            </div>
+            <div class="budget__toggle" role="group" aria-label="Memory budget preset">
               <button type="button" data-state="lean" aria-pressed="false">Direct APIs (919x)</button>
               <button type="button" data-state="ship" aria-pressed="true">Ship set</button>
               <button type="button" data-state="all" aria-pressed="false">+ Images</button>
-            </span>
-          </figcaption>
+            </div>
+          </div>
 
-          <ul class="budget__legend" role="list">
-            <li class="key key--chat"><span class="key__name">AEON4 chat + vision</span><span class="key__val">≈ 55 GB</span></li>
-            <li class="key key--util"><span class="key__name js-swap" data-lean="Utility + status" data-ship="Utility, audio, apps + status" data-all="Utility, audio, apps + status">Utility, audio, apps + status</span><span class="key__val js-swap" data-lean="≈ 6 GB" data-ship="≈ 25 GB" data-all="≈ 25 GB">≈ 25 GB</span></li>
-            <li class="key key--cold"><span class="key__name js-swap" data-lean="Images · cold" data-ship="Images · cold" data-all="Images · running">Images · cold</span><span class="key__val js-swap" data-lean="≈ 20 GB on demand" data-ship="≈ 20 GB on demand" data-all="≈ 20 GB">≈ 20 GB on demand</span></li>
-            <li class="key key--free"><span class="key__name">Headroom</span><span class="key__val js-swap" data-lean="≈ 47 GB (+20 cold)" data-ship="≈ 28 GB (+20 cold)" data-all="≈ 28 GB">≈ 28 GB (+20 cold)</span></li>
+          <ul class="budget__legend">
+            <li><i class="sw sw--chat" aria-hidden="true"></i><span>Chat model + KV</span><strong class="js-swap" data-lean="&approx; 87 GB" data-ship="&approx; 87 GB" data-all="&approx; 87 GB">&approx; 87 GB</strong></li>
+            <li><i class="sw sw--util" aria-hidden="true"></i><span class="js-swap" data-lean="Utility + status" data-ship="Utility, audio, apps + status" data-all="Utility, audio, apps + status">Utility, audio, apps + status</span><strong class="js-swap" data-lean="&approx; 10 GB" data-ship="&approx; 25 GB" data-all="&approx; 25 GB">&approx; 25 GB</strong></li>
+            <li><i class="sw sw--cold" aria-hidden="true"></i><span class="js-swap" data-lean="Images · cold" data-ship="Images · cold" data-all="Images · active">Images &middot; cold</span><strong class="js-swap" data-lean="0 GB" data-ship="&approx; 15 GB on demand" data-all="&approx; 15 GB">&approx; 15 GB on demand</strong></li>
+            <li><i class="sw sw--free" aria-hidden="true"></i><span>Headroom</span><strong class="js-swap" data-lean="&approx; 31 GB" data-ship="&approx; 16 GB" data-all="&approx; 1 GB">&approx; 16 GB</strong></li>
           </ul>
 
-          <div class="budget__bar" aria-hidden="true">
-            <span class="seg seg--chat"></span>
-            <span class="seg seg--util"></span>
-            <span class="seg seg--cold"></span>
-            <span class="seg seg--free"></span>
+          <div class="budget__bar-wrap">
+            <div class="budget__watchdog-pin" aria-hidden="true">
+              <span>watchdog 10 GiB</span>
+            </div>
+            <div class="budget__bar" role="img" aria-label="128 GB unified memory budget with a 10 GiB watchdog line at 118 GB">
+              <span class="seg seg--chat"></span>
+              <span class="seg seg--util"></span>
+              <span class="seg seg--img"></span>
+              <span class="seg seg--free"></span>
+            </div>
           </div>
+
           <ol class="budget__scale" aria-hidden="true">
             <li>0</li><li>32</li><li>64</li><li>96</li><li>128 GB</li>
           </ol>
 
-          <div class="budget__foot">
-            <p class="budget__readout" aria-live="polite">
-              <span class="budget__state js-swap" data-lean="Direct APIs (llm + utility + status)" data-ship="Ship set" data-all="Everything">Ship set</span>
-              <span class="js-swap" data-lean="≈ 61 GB in use · ≈ 67 GB free" data-ship="≈ 80 GB in use · ≈ 48 GB free" data-all="≈ 100 GB in use · ≈ 28 GB free">≈ 80 GB in use · ≈ 48 GB free</span>
-              <span class="nojs-only">Direct APIs (llm + utility + status): ≈ 61 GB in use · ≈ 67 GB free. With images started: ≈ 100 GB in use · ≈ 28 GB free.</span>
-            </p>
-            <p class="budget__note budget__note--hint"><span class="budget__dash" aria-hidden="true"></span>Direct APIs = <code>llm + utility + status</code> (919x ports); LiteLLM <code>:4000</code> needs the <code>apps</code> profile.</p>
-            <p class="budget__note"><span class="budget__dash" aria-hidden="true"></span>Watchdog line. Under 10&nbsp;GiB free it sheds images, then audio, then chat.</p>
-          </div>
+          <figcaption class="budget__cap">
+            <span class="js-swap" data-lean="Direct APIs (llm + utility + status)" data-ship="Ship set" data-all="Ship set + FLUX.3 images">Ship set</span>
+            <strong class="js-swap" data-lean="&approx; 97 GB in use &middot; &approx; 31 GB free" data-ship="&approx; 112 GB in use &middot; &approx; 16 GB free" data-all="&approx; 127 GB in use &middot; &approx; 1 GB free">&approx; 112 GB in use &middot; &approx; 16 GB free</strong>
+          </figcaption>
+          <p class="budget__note">Direct APIs = <code>llm + utility + status</code>; LiteLLM requires <code>apps</code>. Budget reserves chat KV and prefill headroom, not idle RSS. Below 10 GiB free, the opt-in watchdog sheds images, audio, utility, then chat last.</p>
         </figure>
+      </div>
+    </section>
 
-        <div class="profiles" role="region" aria-label="Modular Docker Compose profiles">
-          <div class="profiles__head">
-            <p class="profiles__title">Modular Compose profiles</p>
-            <p class="profiles__cmd"><code>./sparkstack.sh up llm utility status</code> <span>run only the profiles you want</span></p>
+    <!-- ── CONNECT ──────────────────────────────────────────────────────────── -->
+    <section class="sec" id="connect">
+      <div class="wrap">
+        <header class="sec__head">
+          <div>
+            <p class="kicker">Connect</p>
+            <h2 class="sec__title">Point your apps at one address.</h2>
           </div>
-          <ul class="profiles__list" role="list">
-            <li><span class="profiles__tag">llm</span><span>AEON4 chat + vision</span></li>
-            <li><span class="profiles__tag">utility</span><span>d1-2B · embeddings · reranker</span></li>
-            <li><span class="profiles__tag">audio</span><span>WhisperX · Nemotron · ZONOS3</span></li>
-            <li><span class="profiles__tag">apps</span><span>LiteLLM · LibreChat · RAG · search · sandbox</span></li>
-            <li><span class="profiles__tag">status</span><span>Gatus · Dozzle · Prometheus · Grafana</span></li>
-            <li><span class="profiles__tag profiles__tag--cold">vision</span><span>FLUX.3 ComfyUI (cold, on demand)</span></li>
-            <li><span class="profiles__tag profiles__tag--cold">tunnel</span><span>Cloudflare Tunnel (opt-in remote access)</span></li>
-          </ul>
+          <p class="sec__lede">The LiteLLM gateway on <code>:4000</code> is the integration surface: OpenAI and Anthropic-compatible routes plus pass-through paths. Bundled apps work out of the box; third-party tools connect via standard config or small recipes.</p>
+        </header>
+
+        <div class="panel-table">
+          <table class="connect">
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">How it connects today</th>
+                <th scope="col" class="end">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" class="connect__tool">LibreChat</th>
+                <td class="connect__how">Bundled on <code>:3080</code>, pre-wired to LiteLLM with Research/Chat presets, file RAG, code sandbox, voice and image agents.</td>
+                <td class="end"><span class="tag tag--native">Native</span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="connect__tool">OpenAI / Anthropic SDKs &amp; coding agents</th>
+                <td class="connect__how">Base URL <code>http://spark:4000/v1</code> with master or virtual key; chat also speaks Anthropic <code>/v1/messages</code>.</td>
+                <td class="end"><span class="tag tag--native">Native API</span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="connect__tool">Ops &amp; monitoring UIs</th>
+                <td class="connect__how">Gatus <code>:9190</code>, Dozzle <code>:9197</code>, Prometheus <code>:9199</code> and Grafana <code>:9200</code> with a GPU collector, all on the LAN.</td>
+                <td class="end"><span class="tag tag--native">Native</span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="connect__tool">Open WebUI</th>
+                <td class="connect__how">Add an OpenAI-compatible connection pointing to <code>http://spark:4000/v1</code> with a gateway key.</td>
+                <td class="end"><span class="tag tag--config">API config</span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="connect__tool">n8n</th>
+                <td class="connect__how">Standard OpenAI or HTTP Request nodes against <code>:4000</code>; pass-through routes for decisions, STT and async image jobs.</td>
+                <td class="end"><span class="tag tag--config">API config</span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="connect__tool">Home Assistant</th>
+                <td class="connect__how">OpenAI Conversation integration plus REST/TTS/STT templates; use <code>/stt/transcribe</code> for speaker diarization.</td>
+                <td class="end"><span class="tag tag--recipe">Config + recipe</span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="connect__tool">Paperless-ngx, Frigate &amp; Obsidian</th>
+                <td class="connect__how">Post-consume scripts, webhooks or community plugins calling chat, embeddings, rerank or vision routes.</td>
+                <td class="end"><span class="tag tag--recipe">Recipe</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="connect__note"><strong>Native</strong> means bundled in Compose and covered by <code>./sparkstack.sh test</code>. <strong>API config</strong> uses standard OpenAI/HTTP endpoints without shipped plugins. Virtual-key model allow-lists apply to <code>/v1</code> model routes; pass-through routes accept any valid gateway key.</p>
+      </div>
+    </section>
+
+    <!-- ── GALLERY ──────────────────────────────────────────────────────────── -->
+    <section class="sec" id="outputs">
+      <div class="wrap">
+        <header class="sec__head">
+          <div>
+            <p class="kicker">Local image generation</p>
+            <h2 class="sec__title">Rendered on the Spark, on demand.</h2>
+          </div>
+          <p class="sec__lede">Four 1024&sup2; renders from <code>POST /v1/images/generations</code>: FLUX.3 Image Klein NVFP4, 16 steps. A warm render takes ~8 s with the image profile alone and 13&ndash;15 s with the full stack resident. <a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/image-api.md#gallery" target="_blank" rel="noopener">Prompts &amp; seeds <span aria-hidden="true">&#8594;</span></a></p>
+        </header>
+
+        <div class="outputs">
+          <figure class="out" data-title="Server Module" data-meta="FLUX.3 Klein NVFP4 · 1024×1024 · 16 steps · seed 2101" data-prompt="A compact matte-black server module with fine aluminium fins on a dark graphite workbench, a thin warm copper light strip along its edge and two small amber status LEDs, cool steel-blue shadows, low-key studio lighting, clean industrial product photography.">
+            <button class="out__trigger" type="button" aria-label="Inspect full-size render: Server Module">
+              <div class="out__media">
+                <img src="assets/img/bench-800.webp" srcset="assets/img/bench-480.webp 480w, assets/img/bench-800.webp 800w" sizes="(max-width: 40rem) 100vw, (max-width: 62rem) 50vw, 25vw" width="800" height="800" decoding="async" alt="Matte-black server module with copper edge light and amber LEDs on a dark graphite workbench">
+                <span class="out__zoom" aria-hidden="true">Inspect &#8599;</span>
+              </div>
+            </button>
+            <figcaption>
+              <span class="out__meta">NVFP4 &middot; 1024&sup2; &middot; seed 2101</span>
+              <span class="out__title">Server Module</span>
+              <span class="out__prompt">Matte-black server module on a graphite bench with copper edge light and amber LEDs.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="out" data-title="Machined Vents" data-meta="FLUX.3 Klein NVFP4 · 1024×1024 · 16 steps · seed 2202" data-prompt="Extreme close-up side view of a matte-black server module on a graphite table: fine machined cooling vents, a thin warm copper light strip along the top edge and one small amber status LED, cool steel-blue shadows in the recesses, low-key studio product photography.">
+            <button class="out__trigger" type="button" aria-label="Inspect full-size render: Machined Vents">
+              <div class="out__media">
+                <img src="assets/img/vents-800.webp" srcset="assets/img/vents-480.webp 480w, assets/img/vents-800.webp 800w" sizes="(max-width: 40rem) 100vw, (max-width: 62rem) 50vw, 25vw" width="800" height="800" decoding="async" alt="Close-up of machined vents on a matte-black server module with copper rim light and steel-blue recesses">
+                <span class="out__zoom" aria-hidden="true">Inspect &#8599;</span>
+              </div>
+            </button>
+            <figcaption>
+              <span class="out__meta">NVFP4 &middot; 1024&sup2; &middot; seed 2202</span>
+              <span class="out__title">Machined Vents</span>
+              <span class="out__prompt">Macro side profile of machined cooling vents, copper rim light and steel-blue recesses.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="out" data-title="Seven-Module Rack" data-meta="FLUX.3 Klein NVFP4 · 1024×1024 · 16 steps · seed 2303" data-prompt="Seven compact matte-black server modules of different heights arranged in a row on a dark graphite shelf, thin glowing copper fibre-optic cables linking them and one module glowing warm amber in the centre, cool steel-blue shadows, low-key studio product photography.">
+            <button class="out__trigger" type="button" aria-label="Inspect full-size render: Seven-Module Rack">
+              <div class="out__media">
+                <img src="assets/img/rack-800.webp" srcset="assets/img/rack-480.webp 480w, assets/img/rack-800.webp 800w" sizes="(max-width: 40rem) 100vw, (max-width: 62rem) 50vw, 25vw" width="800" height="800" decoding="async" alt="Seven graphite server modules linked by copper fibre-optic cables, one glowing amber">
+                <span class="out__zoom" aria-hidden="true">Inspect &#8599;</span>
+              </div>
+            </button>
+            <figcaption>
+              <span class="out__meta">NVFP4 &middot; 1024&sup2; &middot; seed 2303</span>
+              <span class="out__title">Seven-Module Rack</span>
+              <span class="out__prompt">Seven graphite modules linked by copper cables with one glowing amber centre.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="out" data-title="Control Desk" data-meta="FLUX.3 Klein NVFP4 · 1024×1024 · 16 steps · seed 2404" data-prompt="A quiet dark control room desk at night: three thin matte-black monitors showing abstract warm amber and cool steel-blue waveform lines, a small black server box and a glass of water on a graphite desk, warm copper light from a small desk lamp in the background.">
+            <button class="out__trigger" type="button" aria-label="Inspect full-size render: Control Desk">
+              <div class="out__media">
+                <img src="assets/img/deck-800.webp" srcset="assets/img/deck-480.webp 480w, assets/img/deck-800.webp 800w" sizes="(max-width: 40rem) 100vw, (max-width: 62rem) 50vw, 25vw" width="800" height="800" decoding="async" alt="Three dark monitors with steel-blue and amber waveform lines on a graphite desk at night">
+                <span class="out__zoom" aria-hidden="true">Inspect &#8599;</span>
+              </div>
+            </button>
+            <figcaption>
+              <span class="out__meta">NVFP4 &middot; 1024&sup2; &middot; seed 2404</span>
+              <span class="out__title">Control Desk</span>
+              <span class="out__prompt">Dark control desk at night with steel-blue and amber waveform displays.</span>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <!-- 02 -->
-    <section class="section" id="endpoints" aria-labelledby="endpoints-title">
-      <div class="wrap">
-        <header class="head">
-          <p class="label">Endpoints</p>
-          <h2 id="endpoints-title">The Spark is the server. Everything else is a client.</h2>
-          <p class="head__lede">Use SparkStack two ways: point apps and agents at the LiteLLM gateway (<code>http://spark:4000/v1</code>), or open LibreChat (<code>:3080</code>) in a browser. The cards below list every port, route and guide.</p>
-        </header>
-
-        <ul class="cards" role="list">
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9193</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Chat + vision</h3>
-            <p class="card__route">POST /v1/chat/completions · sparkstack-chat</p>
-            <p class="card__fact">Uncensored Qwen4-35B-A3B fine-tune (NVFP4), 384K context, DFlash2 speculative decoding, vision, tool calling and reasoning off/low/high/xhigh. Prefix caching keeps multi-turn prefill fast.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/chat-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: chat and vision</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9194</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Decisions</h3>
-            <p class="card__route">POST /v1/systemone · gateway pass-through</p>
-            <p class="card__fact">Typed questions in, probabilities out — no generated text.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/decisions-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: decisions</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9195</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Embeddings</h3>
-            <p class="card__route">POST /v1/embeddings · embeddinggemma-2</p>
-            <p class="card__fact">Text, images and audio in one 768-dimension space. About 0.01&nbsp;s per&nbsp;text.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/embeddings-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: embeddings</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9198</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Reranking</h3>
-            <p class="card__route">POST /v1/rerank · qwen3-reranker</p>
-            <p class="card__fact">Cross-encoder relevance scores for retrieval and RAG reranking.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/reranking-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: reranking</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9196</span><span class="card__profile card__profile--cold"><span class="led led--cold" aria-hidden="true"></span>Cold</span></p>
-            <h3 class="card__title">Images</h3>
-            <p class="card__route">POST /v1/images/generations · sparkstack-image</p>
-            <p class="card__fact">FLUX.3 Klein on ComfyUI: NVFP4 default, BF16 toggle, batch 1–4 and image edits.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/image-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: image generation and editing</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9191</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Speech-to-text</h3>
-            <p class="card__route">POST /stt/transcribe · gateway pass-through</p>
-            <p class="card__fact">Word timings and up to 8 speaker labels (Nemotron 3 on CPU). A 27&nbsp;s two-speaker clip transcribed in 10&nbsp;s.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/speech-to-text-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: speech to text</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9192</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Text-to-speech</h3>
-            <p class="card__route">POST /v1/audio/speech · zonos3</p>
-            <p class="card__fact">27 preset voices at 44.1&nbsp;kHz, CPU-only with no GPU memory use and streaming MP3 output.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/text-to-speech-api.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: text to speech</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:4000</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Gateway</h3>
-            <p class="card__route">OpenAI-compatible · :4000/v1</p>
-            <p class="card__fact">Single shared <code>LITELLM_MASTER_KEY</code> (auto-generated) or optional virtual keys. Authenticated routes for chat, embeddings, images, rerank, TTS, STT and decisions.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/apps.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: gateway</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:3080</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Web chat</h3>
-            <p class="card__route">LibreChat · browser · chat + code + RAG + voice + web research</p>
-            <p class="card__fact">Local accounts, a research preset, self-hosted web research with Docling parsing, sandboxed Python/bash, file-search RAG, full-text search and voice in/out. Image agents use Flux.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/apps.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: LibreChat</span></a>
-          </li>
-          <li class="card">
-            <p class="card__meta"><span class="card__no">:9190 · :9197 · :9199 · :9200</span><span class="card__profile card__profile--ship"><span class="led led--ok" aria-hidden="true"></span>Ship set</span></p>
-            <h3 class="card__title">Dashboards</h3>
-            <p class="card__route">open in a browser</p>
-            <p class="card__fact">Status page, container logs, Prometheus metrics and Grafana dashboards.</p>
-            <a class="card__link" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/metrics.md">Guide <span aria-hidden="true">→</span><span class="visually-hidden">: metrics and dashboards</span></a>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- 03 -->
-    <section class="section" id="outputs" aria-labelledby="outputs-title">
-      <div class="wrap">
-        <header class="head head--stack">
-          <p class="label">Gallery</p>
-          <h2 id="outputs-title">Local image generation, on demand.</h2>
-          <p class="head__lede">Four renders from <code>POST /v1/images/generations</code> — 1024&nbsp;×&nbsp;1024, 16 steps, FLUX.3 Image Klein BF16, prompt expansion off, about 11&nbsp;seconds each. Short captions below; full prompts and seeds are in the <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/image-api.md#gallery">gallery notes</a>.</p>
-        </header>
-
-        <ul class="outputs" role="list">
-          <li class="output">
-            <figure>
-              <div class="output__img"><img src="assets/img/feel-800.webp" srcset="assets/img/feel-480.webp 480w, assets/img/feel-800.webp 800w" sizes="(max-width: 40rem) 88vw, (max-width: 62rem) 44vw, (max-width: 76rem) calc(22.5vw - 0.75rem), 18.25rem" width="800" height="800" loading="lazy" decoding="async" alt="Rain-streaked window beside a warm brass lamp, an open notebook, a steaming mug and a chunky knit blanket on a wooden chair"></div>
-              <figcaption>
-                <p class="output__meta">BF16 · 1024²</p>
-                <p class="output__title">feel</p>
-                <p class="output__prompt">Rain on the window, a warm lamp over an open notebook, a heavy knit blanket on the chair.</p>
-              </figcaption>
-            </figure>
-          </li>
-          <li class="output">
-            <figure>
-              <div class="output__img"><img src="assets/img/desire-800.webp" srcset="assets/img/desire-480.webp 480w, assets/img/desire-800.webp 800w" sizes="(max-width: 40rem) 88vw, (max-width: 62rem) 44vw, (max-width: 76rem) calc(22.5vw - 0.75rem), 18.25rem" width="800" height="800" loading="lazy" decoding="async" alt="A circular library at night with tiers of dark bookshelves, a spiral staircase and a glowing arched window at the top"></div>
-              <figcaption>
-                <p class="output__meta">BF16 · 1024²</p>
-                <p class="output__title">desire</p>
-                <p class="output__prompt">A lit window at the top of a circular old library, reached only by the spiral stairs.</p>
-              </figcaption>
-            </figure>
-          </li>
-          <li class="output">
-            <figure>
-              <div class="output__img"><img src="assets/img/fear-800.webp" srcset="assets/img/fear-480.webp 480w, assets/img/fear-800.webp 800w" sizes="(max-width: 40rem) 88vw, (max-width: 62rem) 44vw, (max-width: 76rem) calc(22.5vw - 0.75rem), 18.25rem" width="800" height="800" loading="lazy" decoding="async" alt="A long cold hall lined with empty steel shelves and books scattered face-down across the concrete floor"></div>
-              <figcaption>
-                <p class="output__meta">BF16 · 1024²</p>
-                <p class="output__title">fear</p>
-                <p class="output__prompt">Empty steel shelves in a cold hall, every book face-down on the floor.</p>
-              </figcaption>
-            </figure>
-          </li>
-          <li class="output">
-            <figure>
-              <div class="output__img"><img src="assets/img/enjoy-800.webp" srcset="assets/img/enjoy-480.webp 480w, assets/img/enjoy-800.webp 800w" sizes="(max-width: 40rem) 88vw, (max-width: 62rem) 44vw, (max-width: 76rem) calc(22.5vw - 0.75rem), 18.25rem" width="800" height="800" loading="lazy" decoding="async" alt="A brass orrery and steaming tea beside a sleeping ginger cat on drawings in a sunlit workshop"></div>
-              <figcaption>
-                <p class="output__meta">BF16 · 1024²</p>
-                <p class="output__title">enjoy</p>
-                <p class="output__prompt">A brass orrery half-built in afternoon sun, steaming tea, a ginger cat asleep on the drawings.</p>
-              </figcaption>
-            </figure>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- 04 -->
-    <section class="section" id="try" aria-labelledby="try-title">
-      <div class="wrap split">
-        <header class="split__side">
-          <p class="label">Try it</p>
-          <h2 id="try-title">Real commands. Real output.</h2>
-          <p class="head__lede">Every example comes from the docs and was measured on a Spark. Replace <code>spark</code> with your box’s LAN address — <code>./sparkstack.sh server</code> prints it.</p>
-          <p class="head__lede">All examples route through the gateway on <code>:4000</code> using <code>LITELLM_MASTER_KEY</code> from <code>.env</code> (the clients also read <code>SPARKSTACK_API_KEY</code> for a virtual key). The clients in <code>scripts/</code> need only the Python standard library.</p>
-          <p><a class="more" href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">All service guides <span aria-hidden="true">→</span></a></p>
-        </header>
+    <!-- ── TRY IT ───────────────────────────────────────────────────────────── -->
+    <section class="sec" id="try">
+      <div class="wrap try__grid">
+        <div class="try__copy">
+          <p class="kicker">Try it</p>
+          <h2 class="sec__title">Real commands.<br>Real output.</h2>
+          <p class="sec__lede">Measured directly on a DGX Spark. Replace <code>spark</code> with your LAN address — <code>./sparkstack.sh server</code> prints it. Gateway calls use <code>LITELLM_MASTER_KEY</code> from <code>.env</code>; direct <code>919x</code> ports skip auth.</p>
+          <p class="try__link"><a href="https://github.com/malvavisc0/SparkStack/tree/main/docs" target="_blank" rel="noopener">All service guides <span aria-hidden="true">&#8594;</span></a></p>
+        </div>
 
         <div class="term" data-tabs>
-          <div class="term__tabs needs-js" role="tablist" aria-label="Examples">
-            <button type="button" role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="true">chat</button>
-            <button type="button" role="tab" id="tab-agent" aria-controls="panel-agent" aria-selected="false">agent / sdk</button>
-            <button type="button" role="tab" id="tab-decide" aria-controls="panel-decide" aria-selected="false">decide</button>
-            <button type="button" role="tab" id="tab-embed" aria-controls="panel-embed" aria-selected="false">embed</button>
-            <button type="button" role="tab" id="tab-rerank" aria-controls="panel-rerank" aria-selected="false">rerank</button>
-            <button type="button" role="tab" id="tab-transcribe" aria-controls="panel-transcribe" aria-selected="false">transcribe</button>
+          <div class="term__chrome">
+            <div class="term__tabs" role="tablist" aria-label="Example API requests">
+              <button type="button" role="tab" id="tab-chat" aria-selected="true" aria-controls="panel-chat">chat</button>
+              <button type="button" role="tab" id="tab-decide" aria-selected="false" aria-controls="panel-decide" tabindex="-1">decisions</button>
+              <button type="button" role="tab" id="tab-stt" aria-selected="false" aria-controls="panel-stt" tabindex="-1">transcribe</button>
+            </div>
+            <span class="term__badge">http://spark:4000</span>
           </div>
 
           <div class="term__panel" role="tabpanel" id="panel-chat" aria-labelledby="tab-chat">
-            <h3 class="term__name nojs-only">chat</h3>
             <div class="term__row">
-              <pre class="term__cmd" tabindex="0"><code id="cmd-chat">curl http://spark:4000/v1/chat/completions \
-  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{
+              <pre class="term__cmd" id="cmd-chat"><span class="t-cmd">curl</span> http://spark:4000/v1/chat/completions \
+  <span class="t-flag">-H</span> <span class="t-str">"Authorization: Bearer $LITELLM_MASTER_KEY"</span> \
+  <span class="t-flag">-H</span> <span class="t-str">'Content-Type: application/json'</span> \
+  <span class="t-flag">-d</span> <span class="t-str">'{
     "model": "sparkstack-chat",
-    "messages": [{"role": "user", "content": "Explain unified memory in one paragraph."}]
-  }'</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-chat">Copy</button>
+    "messages": [{
+      "role": "user",
+      "content": "Explain unified memory in one sentence."
+    }]
+  }'</span></pre>
+              <button class="copy" type="button" data-copy="cmd-chat">Copy</button>
             </div>
-            <pre class="term__out" tabindex="0"><samp># choices[0].message.content            the answer
-# choices[0].message.reasoning_content  the thinking trace</samp></pre>
-          </div>
-
-          <div class="term__panel" role="tabpanel" id="panel-agent" aria-labelledby="tab-agent">
-            <h3 class="term__name nojs-only">agent / sdk</h3>
-            <div class="term__row">
-              <pre class="term__cmd" tabindex="0"><code id="cmd-agent"># Point Kilo, Cline, OpenCode, Continue, Home Assistant, n8n or any OpenAI SDK at :4000
-export OPENAI_BASE_URL="http://spark:4000/v1"
-export OPENAI_API_KEY="$LITELLM_MASTER_KEY"
-
-# Or mint a scoped virtual key for one app / coding agent:
-curl -s http://spark:4000/key/generate \
-  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"key_alias":"coding-agent","models":["sparkstack-chat","embeddinggemma-2"],"rpm_limit":60}'</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-agent">Copy</button>
-            </div>
-            <pre class="term__out" tabindex="0"><samp>{"key":"sk-...","key_alias":"coding-agent","models":["sparkstack-chat","embeddinggemma-2"],"rpm_limit":60}
-# Stored in litellm-db Postgres and included in ./sparkstack.sh backup</samp></pre>
+            <pre class="term__out"><span class="t-com"># NemoChonk 95B-A7B + EAGLE-3 · 90–133 tok/s decode · 512K context</span>
+{
+  <span class="t-key">"model"</span>: <span class="t-str">"sparkstack-chat"</span>,
+  <span class="t-key">"choices"</span>: [{
+    <span class="t-key">"message"</span>: {
+      <span class="t-key">"reasoning_content"</span>: <span class="t-str">"Summarize CPU/GPU shared pool in one clear sentence..."</span>,
+      <span class="t-key">"content"</span>: <span class="t-str">"Unified memory gives the CPU and GPU one shared 128 GB address space, eliminating PCIe copies between host RAM and VRAM."</span>
+    }
+  }]
+}</pre>
           </div>
 
           <div class="term__panel" role="tabpanel" id="panel-decide" aria-labelledby="tab-decide">
-            <h3 class="term__name nojs-only">decide</h3>
             <div class="term__row">
-              <pre class="term__cmd" tabindex="0"><code id="cmd-decide">./scripts/decide_client.py \
-  --api http://spark:4000 \
-  --state "I was charged twice and nobody replied. I want a refund now." \
-  --questions questions.json</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-decide">Copy</button>
+              <pre class="term__cmd" id="cmd-decide"><span class="t-cmd">./scripts/decide_client.py</span> \
+  <span class="t-flag">--api</span> http://spark:4000 \
+  <span class="t-flag">--state</span> <span class="t-str">"I was charged twice and nobody replied. I want a refund now."</span> \
+  <span class="t-flag">--questions</span> questions.json</pre>
+              <button class="copy" type="button" data-copy="cmd-decide">Copy</button>
             </div>
-            <pre class="term__out" tabindex="0"><samp>route: billing (97.8% confidence)
+            <pre class="term__out"><span class="t-key">route</span>: <span class="t-str">billing</span> (<span class="t-num">97.8%</span> confidence)
   billing 98.6%, technical 0.8%, shipping 0.7%
-urgency: 2.24 / 3 (confidence 24.1%)
+<span class="t-key">urgency</span>: <span class="t-num">2.24 / 3</span> (confidence 24.1%)
   0=can wait, 1=this week, 2=today, 3=right now
-angry: 54.7% true
-147 input tokens, 0 output tokens, 0.09s</samp></pre>
+<span class="t-key">angry</span>: <span class="t-num">54.7%</span> true
+<span class="t-com">147 input tokens, 0 output tokens, 0.09s</span></pre>
           </div>
 
-          <div class="term__panel" role="tabpanel" id="panel-embed" aria-labelledby="tab-embed">
-            <h3 class="term__name nojs-only">embed</h3>
+          <div class="term__panel" role="tabpanel" id="panel-stt" aria-labelledby="tab-stt">
             <div class="term__row">
-              <pre class="term__cmd" tabindex="0"><code id="cmd-embed">./scripts/embed_client.py \
-  --api http://spark:4000 \
-  "What causes the northern lights?" \
-  --document "Charged particles from the sun cause the northern lights." \
-  --document "The Eiffel Tower is in Paris."</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-embed">Copy</button>
+              <pre class="term__cmd" id="cmd-stt"><span class="t-cmd">curl</span> <span class="t-flag">-s</span> http://spark:4000/stt/transcribe \
+  <span class="t-flag">-H</span> <span class="t-str">"Authorization: Bearer $LITELLM_MASTER_KEY"</span> \
+  <span class="t-flag">-F</span> file=@clip.mp3 <span class="t-flag">-F</span> language=en</pre>
+              <button class="copy" type="button" data-copy="cmd-stt">Copy</button>
             </div>
-            <pre class="term__out" tabindex="0"><samp>[0] text(query) "What causes the northern lights?"  dim=768 norm=1.000
-[1] text(document) "Charged particles from the sun cause the northern lights."  dim=768 norm=1.000
-[2] text(document) "The Eiffel Tower is in Paris."  dim=768 norm=1.000
-cosine:
-               0       1       2
-0          1.000   0.865   0.566
-1          0.865   1.000   0.607
-2          0.566   0.607   1.000
-48 input tokens</samp></pre>
-          </div>
-
-          <div class="term__panel" role="tabpanel" id="panel-rerank" aria-labelledby="tab-rerank">
-            <h3 class="term__name nojs-only">rerank</h3>
-            <div class="term__row">
-              <pre class="term__cmd" tabindex="0"><code id="cmd-rerank">./scripts/rerank_client.py --api http://spark:4000 \
-  "employment termination notice period" \
-  "The Labour Code requires 30 calendar days written notice." \
-  "Corporate tax rates for small enterprises." \
-  "Notice must be given in writing before termination."</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-rerank">Copy</button>
-            </div>
-            <pre class="term__out" tabindex="0"><samp> 1. 0.902523  The Labour Code requires 30 calendar days written notice.
- 2. 0.142120  Notice must be given in writing before termination.
- 3. 0.000067  Corporate tax rates for small enterprises.
-256 tokens</samp></pre>
-          </div>
-
-          <div class="term__panel" role="tabpanel" id="panel-transcribe" aria-labelledby="tab-transcribe">
-            <h3 class="term__name nojs-only">transcribe</h3>
-            <div class="term__row">
-              <pre class="term__cmd" tabindex="0"><code id="cmd-transcribe">./scripts/transcribe_client.py --api http://spark:4000/stt \
-  two_speakers.wav --language en</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-transcribe">Copy</button>
-            </div>
-            <pre class="term__out" tabindex="0"><samp>language: en
-speakers: 2
-duration: 8.48s
-[00:00.03 - 00:00.37] SPEAKER_00: Hello.
-[00:00.99 - 00:02.38] SPEAKER_00: This is the first speaker.
-[00:03.00 - 00:04.34] SPEAKER_00: The weather is nice today.
-[00:04.62 - 00:06.39] SPEAKER_01: And this is the second speaker.
-[00:06.41 - 00:08.48] SPEAKER_01: I think it might rain later.
-transcribed in 4.10s</samp></pre>
+            <pre class="term__out"><span class="t-com">[0.00&ndash;6.12]</span> <span class="t-key">SPEAKER_01</span>: <span class="t-str">There are two speakers on this call.</span>
+<span class="t-com">[6.40&ndash;11.85]</span> <span class="t-key">SPEAKER_00</span>: <span class="t-str">Both voices are separated cleanly.</span>
+<span class="t-com"># 4.10s · Whisper large-v3-turbo + Nemotron 3 diarization</span></pre>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 05 -->
-    <section class="section" id="install" aria-labelledby="install-title">
+    <!-- ── INSTALL ──────────────────────────────────────────────────────────── -->
+    <section class="sec" id="install">
       <div class="wrap">
-        <header class="head">
-          <p class="label">Install</p>
-          <h2 id="install-title">Three steps on the Spark.</h2>
-          <p class="head__lede">You need Docker with Compose v2, git and curl, a Hugging Face token, and about 250&nbsp;GB of free disk (≈120&nbsp;GB of model downloads, plus extracted weights and container images).</p>
+        <header class="sec__head">
+          <div>
+            <p class="kicker">Install</p>
+            <h2 class="sec__title">Three steps on the Spark.</h2>
+          </div>
+          <p class="sec__lede">Built for NVIDIA DGX Spark (GB10, <code>sm_121a</code>) with Docker Compose v2, git, curl, a Hugging Face token and ~230 GB free disk. Single-box Compose on a trusted LAN.</p>
         </header>
 
-        <div class="install">
-          <ol class="steps" role="list">
+        <div class="install__grid">
+          <ol class="steps">
             <li class="step">
               <h3 class="step__title">Clone and configure</h3>
               <div class="code">
-                <pre tabindex="0"><code id="cmd-clone">git clone https://github.com/malvavisc0/SparkStack.git
+                <pre id="cmd-clone"><code>git clone https://github.com/malvavisc0/SparkStack.git
 cd SparkStack
 cp .env.example .env</code></pre>
-                <button class="copy needs-js" type="button" data-copy="cmd-clone">Copy</button>
+                <button class="copy" type="button" data-copy="cmd-clone">Copy</button>
               </div>
-              <p class="step__text">Then put your Hugging Face token in <code>.env</code>. The single shared <code>LITELLM_MASTER_KEY</code> and app secrets are generated automatically.</p>
+              <p class="step__note">Add your Hugging Face token to <code>.env</code>; the CLI generates the gateway key and app secrets automatically.</p>
             </li>
             <li class="step">
               <h3 class="step__title">Accept the FLUX.3 license</h3>
-              <p class="step__text">With the same Hugging Face account, on the <a href="https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy">FLUX.3 Image Klein ComfyUI model page</a>. Approval is instant; without it the image model download fails.</p>
+              <p class="step__note">Accept the gated terms on the <a href="https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy" target="_blank" rel="noopener">FLUX.3 model page</a> with the same Hugging Face account.</p>
             </li>
             <li class="step">
               <h3 class="step__title">Install</h3>
               <div class="code">
-                <pre tabindex="0"><code id="cmd-install">./sparkstack.sh install</code></pre>
-                <button class="copy needs-js" type="button" data-copy="cmd-install">Copy</button>
+                <pre id="cmd-install"><code>./sparkstack.sh install</code></pre>
+                <button class="copy" type="button" data-copy="cmd-install">Copy</button>
               </div>
-              <p class="step__text">Downloads about 120&nbsp;GB of models (AEON4 + DFlash2 are ~69&nbsp;GB), builds the utility, ComfyUI, WhisperX, diarizer, ZONOS3, web-scraper, RAG and sandbox images, and pulls the AEON4, LiteLLM/LibreChat and remaining app images. It starts the ship set including audio and prints the endpoint map.</p>
+              <p class="step__note">Downloads ~110 GB of models, builds images, pulls apps, starts the ship set and prints every LAN endpoint.</p>
             </li>
           </ol>
 
-          <aside class="aftercare" aria-labelledby="aftercare-title">
-            <h3 class="aftercare__title" id="aftercare-title">Then prove it</h3>
+          <aside class="aftercare">
+            <h3 class="aftercare__title">Then prove it</h3>
             <div class="code">
-              <pre tabindex="0"><code id="cmd-test">./sparkstack.sh test</code></pre>
-              <button class="copy needs-js" type="button" data-copy="cmd-test">Copy</button>
+              <pre id="cmd-test"><code>./sparkstack.sh test</code></pre>
+              <button class="copy" type="button" data-copy="cmd-test">Copy</button>
             </div>
-            <p class="step__text">Waits for each service to finish loading, sends real requests to chat, decisions, embeddings, reranker and TTS, executes sample code in the sandbox, checks gateway auth, LibreChat, search, scraper, RAG and conversation search, and runs the image check when the vision profile is started. Then prints the evidence.</p>
+            <p class="aftercare__note">Waits for every service, runs real inference requests, verifies web search, RAG and the sandbox, then prints the evidence.</p>
 
-            <figure class="status">
-              <figcaption class="status__bar">http://spark:9190</figcaption>
-              <ul class="status__grid" role="list">
-                <li class="status__on">aeon4</li>
-                <li class="status__on">d1-2B</li>
-                <li class="status__on">embeddings</li>
-                <li class="status__on">reranker</li>
-                <li class="status__on">Meilisearch</li>
-                <li class="status__on">SearXNG</li>
-                <li class="status__on">web-scraper</li>
-                <li class="status__on">Grafana</li>
-                <li class="status__on">Dozzle</li>
-                <li class="status__cold">FLUX.3 image</li>
-                <li class="status__on">WhisperX</li>
-                <li class="status__on">Nemotron Diarizer</li>
-                <li class="status__on">ZONOS3-Mini</li>
+            <div class="status" aria-label="Gatus status overview">
+              <div class="status__head">
+                <span>http://spark:9190</span>
+                <span class="status__pill">Gatus</span>
+              </div>
+              <ul class="status__grid">
+                <li><i class="led led--live" aria-hidden="true"></i>spark-cu</li>
+                <li><i class="led led--live" aria-hidden="true"></i>d1-2B</li>
+                <li><i class="led led--live" aria-hidden="true"></i>embeddings</li>
+                <li><i class="led led--live" aria-hidden="true"></i>reranker</li>
+                <li><i class="led led--live" aria-hidden="true"></i>LiteLLM</li>
+                <li><i class="led led--live" aria-hidden="true"></i>LibreChat</li>
+                <li><i class="led led--live" aria-hidden="true"></i>WhisperX</li>
+                <li><i class="led led--live" aria-hidden="true"></i>Nemotron Diarizer</li>
+                <li><i class="led led--live" aria-hidden="true"></i>ZONOS3-Mini</li>
+                <li><i class="led led--live" aria-hidden="true"></i>Meilisearch</li>
+                <li><i class="led led--live" aria-hidden="true"></i>web search</li>
+                <li><i class="led led--live" aria-hidden="true"></i>web-scraper</li>
+                <li><i class="led led--live" aria-hidden="true"></i>Grafana &middot; Dozzle</li>
+                <li class="is-cold"><i class="led led--cold" aria-hidden="true"></i>FLUX.3 image</li>
               </ul>
-            </figure>
-            <p class="step__text">After install, the ship set is serving: chat, utility, audio, web search, status, gateway, LibreChat, RAG and the code sandbox. Images start on demand with <code>./sparkstack.sh up vision</code>.</p>
+            </div>
+
+            <p class="aftercare__note">Start image generation on demand with <code>./sparkstack.sh up vision</code>. After creating LibreChat accounts, set <code>LIBRECHAT_ALLOW_REGISTRATION=false</code> if your LAN is shared.</p>
           </aside>
         </div>
       </div>
     </section>
 
-    <!-- 06 -->
-    <section class="section" id="operate" aria-labelledby="operate-title">
+    <!-- ── OPERATE ──────────────────────────────────────────────────────────── -->
+    <section class="sec" id="operate">
       <div class="wrap">
-        <header class="head">
-          <p class="label">Operate</p>
-          <h2 id="operate-title">Built to be left running.</h2>
-          <p class="head__lede">One script runs the stack. It is safe to re-run: <code>up</code> only starts what is stopped.</p>
+        <header class="sec__head">
+          <div>
+            <p class="kicker">Operate</p>
+            <h2 class="sec__title">Built to be left running.</h2>
+          </div>
+          <p class="sec__lede">One idempotent script, explicit profiles, an opt-in unified-memory watchdog and a documented trusted-LAN security model.</p>
         </header>
 
-        <ul class="facts" role="list">
-          <li class="fact">
-            <h3>It watches its own memory.</h3>
-            <p>On unified memory an overrun doesn’t error; it freezes the machine. Below 10&nbsp;GiB available, the watchdog sheds images, then audio, then chat last. One-time setup: <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/operations.md#watchdog">enable the watchdog timer</a>.</p>
-          </li>
-          <li class="fact">
-            <h3>It comes back after a reboot.</h3>
-            <p><code>./sparkstack.sh persist</code> installs a systemd unit that starts the ship set (plus the optional tunnel when configured) on boot.</p>
-          </li>
-          <li class="fact">
-            <h3>Metrics, logs &amp; alerts.</h3>
-            <p>Gatus status, Dozzle live logs, Prometheus with 30&nbsp;days of history and Grafana track tok/s, GPU load and memory vs. the watchdog line. Run <code>./sparkstack.sh alerts</code> to wire webhook or email alerts.</p>
-          </li>
-          <li class="fact">
-            <h3>Remote access without open ports.</h3>
-            <p>Add <code>CLOUDFLARE_TUNNEL_TOKEN</code> to <code>.env</code> and run <code>./sparkstack.sh up apps tunnel</code> — outbound-only Cloudflare TLS, no router port-forwarding.</p>
-          </li>
-          <li class="fact">
-            <h3>Backups &amp; golden evals.</h3>
-            <p><code>./sparkstack.sh backup</code> snapshots config, app data and Postgres/MongoDB dumps. <code>./sparkstack.sh eval</code> runs golden quality and health checks into <code>data/evals/latest.json</code>.</p>
-          </li>
-          <li class="fact">
-            <h3>In-place updates, pinned weights.</h3>
-            <p><code>./sparkstack.sh update</code> rebuilds images and restarts only running profiles. <code>.env</code> pins <code>AEON_IMAGE</code>, <code>AEON4_REV</code> and <code>DRAFT_REV</code> so upgrades never drift silently.</p>
-          </li>
-        </ul>
-
-        <div class="fine">
-          <h3 class="fine__title">Fine print</h3>
-          <ul class="fine__list" role="list">
-            <li><strong>Trusted LAN only.</strong> One shared <code>LITELLM_MASTER_KEY</code> protects chat (<code>:9193</code>) and the gateway (<code>:4000</code>); LibreChat (<code>:3080</code>) has local user accounts. The other direct 919x ports, Prometheus (<code>:9199</code>), Gatus (<code>:9190</code>) and anonymous Grafana (<code>:9200</code>) are unauthenticated on the LAN. Dozzle (<code>:9197</code>) mounts <code>docker.sock</code> with container actions and shell <code>exec</code> enabled — anyone who can reach it has root-equivalent host control. Never port-forward 919x/9200/4000/3080 — use a VPN, firewall, or the opt-in <code>tunnel</code> profile. <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security notes</a></li>
-            <li><strong>Isolated helpers &amp; sandbox.</strong> SearXNG, Lightpanda (<code>--block-private-networks</code>), Docling, RAG, Meilisearch and the code sandbox are internal-only with no host ports. The Python/bash code sandbox runs non-root on a read-only rootfs with zero internet egress.</li>
-            <li><strong>One machine.</strong> Designed and budgeted for the DGX Spark: GB10, 128&nbsp;GB of unified memory.</li>
-            <li><strong>Gated models.</strong> FLUX.3 Image Klein ComfyUI needs its terms accepted with the Hugging Face account behind your token. Nemotron 3 Diarization is ungated; optional pyannote fallback models are gated (community-1 separately).</li>
-            <li><strong>Chat serving credits.</strong> <img class="credit__avatar" src="assets/img/logos/aeon-forge.jpg" width="256" height="256" loading="lazy" decoding="async" alt=""> AEON4 runs on <a href="https://x.com/SpaceTimeViking">ÆON FORGE</a>’s <a href="https://github.com/AEON-7/vllm-ultimate-dgx-spark">aeon-vllm-ultimate</a> image and <a href="https://huggingface.co/AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4">AEON4-35B-A3B-LIBERATED-NVFP4</a> model/recipe; it is an uncensored fine-tune.</li>
-            <li><strong>Mixed licenses.</strong> SparkStack is MIT. Each model keeps its own license; the full table is in the <a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/models.md">models guide</a>.</li>
-          </ul>
+        <div class="facts">
+          <article class="fact">
+            <span class="fact__tag">Memory safety</span>
+            <h3>Opt-in watchdog for unified memory</h3>
+            <p>Below 10 GiB free, the watchdog sheds images, audio, utility, then chat last. <a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/operations.md#watchdog" target="_blank" rel="noopener">Enable the timer once</a>; on unified memory an overrun freezes the box.</p>
+          </article>
+          <article class="fact">
+            <span class="fact__tag">Persistence</span>
+            <h3>Comes back cleanly after a reboot</h3>
+            <p><code>./sparkstack.sh persist</code> installs a systemd unit for the ship set so your LAN endpoints return automatically after power cycles or updates.</p>
+          </article>
+          <article class="fact">
+            <span class="fact__tag">Observability</span>
+            <h3>Metrics, live logs &amp; alert wiring</h3>
+            <p>Gatus, Dozzle, Prometheus and Grafana with a GPU collector ship pre-configured; <code>./sparkstack.sh alerts</code> prints how to enable webhook or email alerts.</p>
+          </article>
+          <article class="fact">
+            <span class="fact__tag">Lifecycle</span>
+            <h3>Backups, golden evals &amp; updates</h3>
+            <p><code>backup</code> snapshots data and databases, <code>eval</code> runs golden checks, and <code>update</code> rebuilds images and restarts active services. Model revisions and most app pins live in <code>.env</code>; <code>LLAMA_REF</code> and LiteLLM track upstream defaults.</p>
+          </article>
         </div>
+
+        <aside class="fine" aria-label="Security and licensing notes">
+          <h3 class="fine__title">Fine print</h3>
+          <div class="fine__list">
+            <p><strong>Trusted LAN.</strong> Gateway (<code>:4000</code>) uses one master key plus virtual keys; LibreChat has local accounts. Direct <code>919x</code> ports, Prometheus, Gatus and Grafana have no auth; Dozzle mounts <code>docker.sock</code> with shell/actions and is root-equivalent. No LAN TLS. Never port-forward them — use a VPN or the <code>tunnel</code> profile. <a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/security.md" target="_blank" rel="noopener">Security notes</a></p>
+            <p><strong>Helpers &amp; sandbox.</strong> Internal-only with no host ports; code execution runs on its own isolated Docker network, non-root, capped at 8 GB / 4 CPU / 512 PIDs, with internet egress.</p>
+            <p><strong>Gated models.</strong> Accept FLUX.3 terms with the same Hugging Face account used in <code>.env</code>; Nemotron 3 diarization is ungated.</p>
+            <p><strong>Licenses.</strong> SparkStack is MIT; each model keeps its own license terms. Full table in the <a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/models.md" target="_blank" rel="noopener">models guide</a>.</p>
+          </div>
+        </aside>
       </div>
     </section>
 
-    <!-- Closing -->
-    <section class="closing" aria-labelledby="closing-title">
-      <div class="wrap">
-        <h2 class="closing__title" id="closing-title">One Spark. <span class="accent">Zero cloud.</span></h2>
-        <p class="closing__text">MIT-licensed Docker Compose stack. Runs on your desk, serves your LAN.</p>
-        <p class="closing__actions">
-          <a class="btn btn--solid" href="#install">Install on your Spark</a>
-          <a class="btn btn--ghost" href="https://github.com/malvavisc0/SparkStack">Star on GitHub <svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5l7-7M4 2.5h5.5V8"/></svg></a>
-        </p>
+    <!-- ── CLOSING ──────────────────────────────────────────────────────────── -->
+    <section class="closing">
+      <div class="wrap closing__in">
+        <p class="kicker">Open source &middot; MIT</p>
+        <h2 class="closing__title">One Spark. <span class="closing__accent">Zero cloud.</span></h2>
+        <p class="closing__sub">Model inference stays on your LAN with zero per-token API bills. Web research uses the internet by design.</p>
+        <div class="closing__actions">
+          <a class="btn btn--primary" href="#install">Install on your Spark</a>
+          <a class="btn btn--ghost" href="https://github.com/malvavisc0/SparkStack" target="_blank" rel="noopener">Star on GitHub <span aria-hidden="true">&#8599;</span></a>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="wrap footer__in">
-      <div class="footer__brand">
-        <p class="brand brand--static">
-          <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 25.5 10.5v11L16 27 6.5 21.5v-11ZM6.5 10.5 16 16l9.5-5.5M16 16v11"/></svg>
-          <span>SparkStack</span>
-        </p>
+  <footer class="foot">
+    <div class="wrap foot__grid">
+      <div class="foot__brand">
+        <span class="brand">
+          <svg class="brand__mark" viewBox="0 0 28 28" width="22" height="22" aria-hidden="true">
+            <path d="M14 2.5 24 8.2v11.6L14 25.5 4 19.8V8.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M4 8.2 14 14l10-5.8M14 14v11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" opacity=".55"/>
+            <circle cx="14" cy="14" r="2.6" fill="currentColor"/>
+          </svg>
+          <span class="brand__name">SparkStack</span>
+        </span>
         <p>An open-source Docker Compose stack that turns an NVIDIA DGX Spark into a private LAN AI server.</p>
       </div>
-      <nav class="footer__nav" aria-label="Documentation">
-        <h2>Docs</h2>
-        <ul role="list">
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/README.md">Service guides</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/models.md">Models and hardware</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/operations.md">Operations</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/apps.md">Gateway and web UI</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/security.md">Security</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/docs/metrics.md">Metrics</a></li>
+      <div class="foot__col">
+        <h3>Docs</h3>
+        <ul>
+          <li><a href="https://github.com/malvavisc0/SparkStack/tree/main/docs" target="_blank" rel="noopener">Service guides</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/models.md" target="_blank" rel="noopener">Models and hardware</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/operations.md" target="_blank" rel="noopener">Operations</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/apps.md" target="_blank" rel="noopener">Gateway and web UI</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/security.md" target="_blank" rel="noopener">Security</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/blob/main/docs/metrics.md" target="_blank" rel="noopener">Metrics</a></li>
         </ul>
-      </nav>
-      <nav class="footer__nav" aria-label="Project">
-        <h2>Project</h2>
-        <ul role="list">
-          <li><a href="https://github.com/malvavisc0/SparkStack">GitHub</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/issues">Issues</a></li>
-          <li><a href="https://github.com/malvavisc0/SparkStack/blob/master/LICENSE">MIT License</a></li>
+      </div>
+      <div class="foot__col">
+        <h3>Project</h3>
+        <ul>
+          <li><a href="https://github.com/malvavisc0/SparkStack" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/issues" target="_blank" rel="noopener">Issues</a></li>
+          <li><a href="https://github.com/malvavisc0/SparkStack/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a></li>
         </ul>
-      </nav>
-      <p class="footer__legal">© 2026 SparkStack contributors. This page makes no third-party requests, sets no cookies and runs no analytics. SparkStack is an independent project, not affiliated with or endorsed by NVIDIA; product and model names belong to their owners.</p>
+      </div>
+    </div>
+    <div class="wrap foot__legal">
+      <p>&copy; 2026 SparkStack contributors. No third-party requests, cookies or analytics. Independent project, not affiliated with NVIDIA; product and model names belong to their owners.</p>
     </div>
   </footer>
+
+  <!-- Native lightbox dialog for gallery renders (progressive enhancement) -->
+  <dialog class="lightbox" id="lightbox" aria-labelledby="lb-title">
+    <div class="lightbox__box">
+      <div class="lightbox__head">
+        <div>
+          <h3 class="lightbox__title" id="lb-title"></h3>
+          <p class="lightbox__meta" id="lb-meta"></p>
+        </div>
+        <button class="lightbox__close" type="button" aria-label="Close preview">&times;</button>
+      </div>
+      <div class="lightbox__stage">
+        <img class="lightbox__img" id="lb-img" alt="" width="800" height="800">
+      </div>
+      <p class="lightbox__prompt" id="lb-prompt"></p>
+    </div>
+  </dialog>
 </body>
 </html>

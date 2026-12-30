@@ -262,7 +262,7 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--upsample-model",
-        default="qwen4-35b-a3b",
+        default="nemochonk-95b-a7b",
         help="model used to expand the prompt",
     )
     parser.add_argument(

@@ -19,11 +19,12 @@ that were already running.
 | `./sparkstack.sh logs <service>` | follow one service's logs |
 | `./sparkstack.sh update` | rebuild images, restart what was running |
 | `./sparkstack.sh download [group]` | re-fetch models: `all` `llm` `image` `utility` `audio` |
-| `./sparkstack.sh build` | build the images only |
+| `./sparkstack.sh build [profiles]` | build the images only (default: all profiles) |
+| `./sparkstack.sh reload` | reload Prometheus configuration (after editing `config/prometheus/`) |
 
 ## Profiles
 
-The ship set is `llm` (AEON4 chat + vision in the `aeon4` container), `utility`, `status`, `audio`
+The ship set is `llm` (spark.cu chat + vision in the `spark-cu` container), `utility`, `status`, `audio`
 (WhisperX, Nemotron diarization, ZONOS3 TTS) and `apps` (gateway, LibreChat,
 web search, RAG and code sandbox); `vision` is the cold profile started on
 demand. The optional `tunnel` profile runs a Cloudflare Tunnel connector that
@@ -53,30 +54,38 @@ belongs to the `apps` profile, so it requires `apps` (for example
 - The first `up` starts audio too: WhisperX downloads its model on first start,
   then later starts are faster. ZONOS3-Mini TTS starts in seconds, runs on CPU
   (~1.85 GB RAM, no GPU memory), and has no CUDA graph warmup.
-- The first `up llm` starts the `aeon4` container and loads
-  AEON4-35B-A3B-LIBERATED-NVFP4; the first load takes about 3 minutes. Check it
-  with `./sparkstack.sh logs aeon4` or `docker compose --profile llm ps`.
-  `scripts/aeon-install.sh` downloads the pinned model and DFlash2 drafter into
-  `models/aeon/`; revisions are pinned by `AEON4_REV` and `DRAFT_REV` in `.env`,
-  and the serving image by `AEON_IMAGE`. LiteLLM serves the container as
-  `sparkstack-chat` and `qwen4-35b-a3b` (direct `:9193` also accepts `aeon4`
-  and `qwen4-35b-a3b`).
+- The first `up llm` starts the `spark-cu` container and loads
+  NemoChonk-Nano-95B-A7B-Preview-Derisked-v2 + EAGLE-3; the first load takes about
+  31 s. Check it with `./sparkstack.sh logs spark-cu` or
+  `docker compose --profile llm ps`. `scripts/spark-cu-install.sh` downloads
+  the model and EAGLE-3 drafter into `models/NemoChonk-Nano-95B-A7B-Preview-Derisked-v2/`
+  and `models/sparkcu/` (revisions pinned by `SPARK_CU_MODEL_REV` and
+  `SPARK_CU_EAGLE3_REV`); the image is built from
+  `SPARK_CU_REPO`/`SPARK_CU_REF` (`https://github.com/andginja/spark.cu.git`,
+  pinned commit by default) at `docker compose build` time. LiteLLM serves the
+  container as `sparkstack-chat` and the alias `nemochonk-95b-a7b` (the
+  direct `:9193` serves `sparkstack-chat`).
 - Do not cold-boot two heavy services at once. Concurrent cold loads (for
   example the ComfyUI image service while the chat model loads) can wedge GB10's
   unified memory. Run `up`, then `test`, in that order.
-- AEON4 runs with `--gpu-memory-utilization 0.45` so the rest of the stack fits
-  alongside it: vLLM reserves ~54.7 GiB (30 GiB weights + ~23 GiB KV cache,
-  ≈880K tokens, ~2.2x full 384K requests). Do not raise it with the full stack
-  resident — when system available memory falls to 5% the host's earlyoom
-  SIGTERMs the chat engine mid-generation (`finish_reason=abort` in clients).
-  `--max-model-len` is `393216` and
-  `--enable-prefix-caching` keeps prompt blocks for multi-turn agent threads;
-  a 100K-token first turn prefills in ~20 s and a follow-up with 10K new tokens
-  takes ~2.4 s. Change context or memory utilization in the `aeon4` command in
-  `docker-compose.yaml`, then run `./sparkstack.sh up llm`.
-- Qwen4-35B-A3B native context is 256K; the model config supports up to 1M
-  positions, and this stack tests and serves 384K. Spot-check long documents
-  for degradation beyond the trained window.
+-   `spark-cu` runs `v12-crown` with `--max-seq 524288` (512K) and
+  `--kv-tokens 5242880` (~29 GiB KV pool, 10 full 512K slots, full-prefix
+  snapshots via `pool/10 == max_seq`). The model itself supports 1M positions,
+  but 512K is the safe full-stack default: the 95B weights use ~54.4 GiB
+  (plus ~1.7 GiB Pixtral vision), prefill
+  hidden buffers reserve 5× prompt tokens, and the host earlyoom
+  SIGTERMs the biggest process once available memory reaches 5% (~6.2 GiB).
+  A 244K-token cold prompt takes ~24 s (~10.4k tok/s); typical agent prompts
+  prefill at ~11k tok/s and warm prefix hits return in ~0.1–0.2 s. Override
+  context/KV in `.env` with `SPARK_CU_MAX_SEQ` / `SPARK_CU_KV_TOKENS` (the
+  384K config needs `393216` / `1572864` and frees a few GiB of KV pool;
+  raising above 512K tightens headroom fast — keep utility models off during
+  max-length prompts). Change the other flags in the `spark-cu`
+  service command in `docker-compose.yaml`, then run `./sparkstack.sh up llm`.
+- NemoChonk-Nano-95B-A7B-Preview-Derisked-v2 is a 95.2B total / 6.7B active
+  hybrid linear/sparse-attention Shortcut Latent-MoE model with 1M native
+  context and native Pixtral vision. Spot-check long documents beyond 512K
+  before raising `SPARK_CU_MAX_SEQ`.
 
 ## Start on boot
 
@@ -95,22 +104,38 @@ it. It is idempotent; re-run it after enabling the tunnel or changing the token
 so the boot unit picks it up; `./sparkstack.sh persist --print` shows the unit
 without installing it. Vision stays cold and is not started automatically.
 
-The serving settings live in the `aeon4` service definition in
-`docker-compose.yaml` (context, KV utilization, speculative decoding, DFlash2
-schedule); edit and recreate the service with `./sparkstack.sh up llm`. Model
-and image pins live in `.env` (`AEON4_REV`, `DRAFT_REV`, `AEON_IMAGE`) and are
-applied by `scripts/aeon-install.sh` and compose.
+The serving settings live in the `spark-cu` service definition in
+`docker-compose.yaml` (context, KV pool, MTP, EAGLE-3 drafter); edit and
+recreate the service with `./sparkstack.sh up llm`. Build/model pins live in
+`.env` (`SPARK_CU_REPO`, `SPARK_CU_REF`, `SPARK_CU_EAGLE3_FILE`,
+`SPARK_CU_MODEL_REV`, `SPARK_CU_EAGLE3_REV`, `SPARK_CU_MAX_SEQ`,
+`SPARK_CU_KV_TOKENS`) and are applied by
+`scripts/spark-cu-install.sh` and compose.
 
 ## Watchdog
 
-On unified memory an overrun does not error; it freezes the machine. The AEON4
-chat container is the memory anchor (reserves ~54.7 GiB at utilization 0.45); if
-available memory drops below 10 GiB the watchdog sheds `vision` first, then
-`audio`, and stops the chat container last — the small services (utility,
-status) are left alone. The 10 GiB threshold is deliberate: the host runs
-earlyoom, which SIGTERMs the biggest process (the chat engine) once available
-memory reaches 5% (~6.2 GiB), so the watchdog must shed gracefully above that
-line. Keep `SPARKSTACK_MIN_MB` (watchdog override) at or above 10240.
+On unified memory an overrun does not error; it freezes the machine. The
+spark.cu chat container is the memory anchor (~54.4 GiB weights + ~1.7 GiB
+vision + KV/hidden buffers); if available memory drops below 10 GiB the watchdog sheds `vision`
+first, then `audio`, then `utility` (reranker/embeddings/d1-decide, several GiB
+of restartable llama-server models), and stops the chat container last. Status
+is left alone. The 10 GiB threshold is deliberate: the host runs earlyoom,
+which SIGTERMs the biggest process once available memory reaches 5% (~6.2 GiB),
+so the watchdog must shed gracefully above that line. Keep
+`SPARKSTACK_MIN_MB` (watchdog override) at or above 10240. Note that
+`spark.cu` retains 5× hidden buffers after a long prompt; restarting `spark-cu`
+reclaims them if a 384K/512K experiment leaves memory tight.
+
+Shed profiles come back on their own. The watchdog remembers every profile it
+stopped (`data/watchdog.shed`) and, once available memory has stayed at or
+above 20 GiB (`SPARKSTACK_RESUME_MB`) for 5 minutes, restarts them one per
+run, most recently shed first — so the chat model returns before audio and
+vision. A dip below 20 GiB restarts the 5-minute wait. Each restart needs that
+headroom again, so a profile shed repeatedly comes back only when memory really
+recovers. `./sparkstack.sh down` forgets the list, and `./sparkstack.sh up`
+drops the profiles it starts, so nothing stopped on purpose is restarted.
+Profiles stopped with `docker compose ... stop` directly are not tracked and
+must be started by hand.
 
 One-time setup:
 
@@ -136,13 +161,16 @@ The log is written to `data/watchdog.log`.
   real traffic starts warm.
 - **Machine feels starved during a 4K image run** — the watchdog stops `vision`
   automatically below 10 GiB available; check `data/watchdog.log`.
-- **Chat service will not start** — check `./sparkstack.sh logs aeon4`; confirm
-  `models/aeon/` contains the pinned model and DFlash2 drafter
+- **Chat service will not start** — check `./sparkstack.sh logs spark-cu`; confirm
+  `models/NemoChonk-Nano-95B-A7B-Preview-Derisked-v2/` and
+  `models/sparkcu/eagle3_v10_crown.safetensors` exist
   (`./sparkstack.sh download llm` resumes downloads). First start takes about
-  3 minutes; prompts larger than 384K are rejected with HTTP 400 by design.
+  31 s; prompts larger than 512K are rejected with HTTP 400 by design unless
+  `SPARK_CU_MAX_SEQ` is raised.
 - **Chat is slow on the first turn** — the first load and cold long-context
-  prefill are expensive; subsequent turns reuse vLLM's prefix cache. Check
-  `docker stats sparkstack-aeon4-1` and Prometheus `vllm:kv_cache_usage_perc`.
+  prefill are expensive; subsequent turns reuse spark.cu's full-prefix cache.
+  Check `docker stats sparkstack-spark-cu-1` and Prometheus
+  `spark_cu_kv_pool_used_tokens` / `spark_cu_kv_pool_total_tokens`.
 - **WhisperX speaker labels fail** — check `nemotron-diarizer` health/logs and
   the response's `diarization_backend`. The default Nemotron model is ungated
   and loads from `models/nemotron-diarization/`; if it fails, WhisperX falls

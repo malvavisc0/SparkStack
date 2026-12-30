@@ -6,9 +6,9 @@
 # deliberate, this is a live dashboard, not an SLA history. To persist, add:
 #   storage: { type: sqlite, path: /data/data.db }  (+ a volume for /data)
 endpoints:
-  - name: aeon4
+  - name: spark-cu
     group: apis
-    url: "http://aeon4:8000/health"
+    url: "http://spark-cu:8000/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]
@@ -86,6 +86,13 @@ endpoints:
   - name: SearXNG
     group: apis
     url: "http://searxng:8080/healthz"
+    interval: 30s
+    client: { timeout: 10s }
+    conditions: ["[STATUS] == 200"]
+
+  - name: ddgs
+    group: apis
+    url: "http://ddgs:8080/health"
     interval: 30s
     client: { timeout: 10s }
     conditions: ["[STATUS] == 200"]

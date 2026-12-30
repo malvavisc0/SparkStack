@@ -189,7 +189,7 @@ def check_chat(
         started = time.monotonic()
         try:
             payload = {
-                "model": "aeon4",
+                "model": "sparkstack-chat",
                 "messages": [{"role": "user", "content": case["prompt"]}],
                 "max_tokens": 32,
                 "temperature": 0,

@@ -170,9 +170,9 @@ Measured timings on the Spark:
   /v1/systemone`: the client is calling `/v1/chat/completions`. d1-2B has no
   text generation, so llama.cpp rejects chat requests on purpose. Send typed
   questions to `/v1/systemone` instead. If the client genuinely needs chat,
-  point it at the chat service on `:9193` with
-  `"model": "aeon4"` (or legacy `qwen4-35b-a3b`) and the `LITELLM_MASTER_KEY`
-  bearer token.
+  point it at the chat service on `:9193` with `"model": "sparkstack-chat"`
+  (unauthenticated on the LAN), or at the LiteLLM gateway (`:4000`, legacy
+  alias `nemochonk-95b-a7b`) with the `LITELLM_MASTER_KEY` bearer token.
 - `400 "state" must be provided`: send a state, even an empty string or object.
 - `400 "questions" must be a non-empty object`: the questions payload is missing
   or empty.

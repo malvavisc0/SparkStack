@@ -8,9 +8,10 @@
 #   ./sparkstack.sh install --persist # first-time setup, then enable start-on-boot
 #   ./sparkstack.sh update           # pull fresh base images, rebuild, recreate running profiles
 #   ./sparkstack.sh prepare          # create the folder layout (all inside this repo)
-#   ./sparkstack.sh download [group] # fetch models via uvx (all|llm|image|utility|audio); llm = AEON4 chat via scripts/aeon-install.sh
+#   ./sparkstack.sh download [group] # fetch models via uvx (all|llm|image|utility|audio); llm = NemoChonk-Nano-95B-A7B-Preview-Derisked-v2 chat via scripts/spark-cu-install.sh
 #   ./sparkstack.sh source           # OPTIONAL: clone llama.cpp into ./vendor for pinning
-#   ./sparkstack.sh build            # docker compose build
+#   ./sparkstack.sh build [profiles] # docker compose build (default: all profiles)
+#   ./sparkstack.sh reload           # reload Prometheus configuration
 #   ./sparkstack.sh server          # print the LAN IP + every endpoint, ready to paste
 #   ./sparkstack.sh up [profiles...] # start (default: chat + utility + status + audio + apps; vision is cold)
 #   ./sparkstack.sh up apps tunnel   # OPTIONAL public LibreChat via Cloudflare Tunnel (CLOUDFLARE_TUNNEL_TOKEN in .env)
@@ -35,8 +36,8 @@ VENDOR_DIR="$ROOT/vendor"
 LLAMA_URL="https://github.com/ggml-org/llama.cpp"
 
 # Every profile that has buildable services (so `build` covers them all).
-BUILD_PROFILES=(vision utility tools audio apps)
-# Chat (AEON4 on vLLM), utility, status, audio and apps are the ship set.
+BUILD_PROFILES=(llm vision utility tools audio apps)
+# Chat (NemoChonk-Nano-95B-A7B-Preview-Derisked-v2 on spark.cu), utility, status, audio and apps are the ship set.
 # Vision is the cold profile — start it on demand (`./sparkstack.sh up vision`).
 DEFAULT_UP_PROFILES=(llm utility status audio apps)
 
@@ -189,8 +190,10 @@ fetch_source() {
 # by WhisperX on its first run. config/tts/ holds the TTS voice aliases.
 prepare_layout() {
   log "creating folder layout"
-  mkdir -p "$ROOT/models/aeon/AEON4-35B-A3B-LIBERATED-NVFP4" \
-            "$ROOT/models/aeon/Qwen4-35B-A3B-DFlash2" "$ROOT/models/d1-2B" \
+  local chat_model_dir
+  chat_model_dir="$(basename "$(env_file_value SPARK_CU_MODEL /models/NemoChonk-Nano-95B-A7B-Preview-Derisked-v2)")"
+  mkdir -p "$ROOT/models/$chat_model_dir" \
+            "$ROOT/models/sparkcu" "$ROOT/models/d1-2B" \
             "$ROOT/models/embeddinggemma-2" \
             "$ROOT/models/flux3-klein-comfy/diffusion_models" \
             "$ROOT/models/flux3-klein-comfy/text_encoders" \
@@ -221,9 +224,9 @@ download_models() { # group: all|llm|image|utility|audio
 
   case "$group" in
     all|llm)
-      # Chat + vision: AEON4-35B-A3B-LIBERATED-NVFP4 + DFlash2 drafter.
-      log "chat model (AEON4-35B-A3B-LIBERATED-NVFP4 + DFlash2) via scripts/aeon-install.sh"
-      "$ROOT/scripts/aeon-install.sh" ;;
+      # Chat + vision: spark.cu on NemoChonk-Nano-95B-A7B-Preview-Derisked-v2 + EAGLE-3 drafter.
+      log "chat model (NemoChonk-Nano-95B-A7B-Preview-Derisked-v2 + EAGLE-3) via scripts/spark-cu-install.sh"
+      "$ROOT/scripts/spark-cu-install.sh" ;;
   esac
   case "$group" in
     all|utility)
@@ -268,19 +271,21 @@ download_models() { # group: all|llm|image|utility|audio
 # Every model file the compose services reference — checked against $MODELS_DIR.
 verify_models() { # group
   local group="${1:-all}" missing=0 name
+  local chat_model_name eagle3_file
+  chat_model_name="$(basename "${SPARK_CU_MODEL:-/models/NemoChonk-Nano-95B-A7B-Preview-Derisked-v2}")"
+  eagle3_file="$(basename "${SPARK_CU_EAGLE3_FILE:-/models/sparkcu/eagle3_v10_crown.safetensors}")"
   local files=()
   case "$group" in
     all|llm)
       files+=(
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/config.json
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/model.safetensors.index.json
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/model-q-model-00001-of-00003.safetensors
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/model-ngram-00001-of-00010.safetensors
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/model-ngram-00010-of-00010.safetensors
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/model-mtp.safetensors
-        aeon/AEON4-35B-A3B-LIBERATED-NVFP4/model-ngram-extra.safetensors
-        aeon/Qwen4-35B-A3B-DFlash2/config.json
-        aeon/Qwen4-35B-A3B-DFlash2/model.safetensors
+        "$chat_model_name/params.json"
+        "$chat_model_name/tekken.json"
+        "$chat_model_name/consolidated.safetensors.index.json"
+        "$chat_model_name/consolidated-00001-of-00004.safetensors"
+        "$chat_model_name/consolidated-00002-of-00004.safetensors"
+        "$chat_model_name/consolidated-00003-of-00004.safetensors"
+        "$chat_model_name/consolidated-00004-of-00004.safetensors"
+        "sparkcu/$eagle3_file"
       ) ;;
   esac
   case "$group" in
@@ -372,7 +377,9 @@ EOF
 # ───────────────────────────── compose ─────────────────────────────
 build() {
   ensure_docker
-  local args=(); for p in "${BUILD_PROFILES[@]}"; do args+=(--profile "$p"); done
+  local profiles=("$@")
+  [ ${#profiles[@]} -eq 0 ] && profiles=("${BUILD_PROFILES[@]}")
+  local args=(); for p in "${profiles[@]}"; do args+=(--profile "$p"); done
   # --pull refreshes build base images.
   log "docker compose ${args[*]} build --pull"
   docker compose "${args[@]}" build --pull
@@ -383,11 +390,13 @@ up() {
   local profiles=("$@")
   [ ${#profiles[@]} -eq 0 ] && profiles=("${DEFAULT_UP_PROFILES[@]}")
   prepare_layout
-  local want_llm=0 want_tunnel=0 p
+  local want_llm=0 want_tunnel=0 want_audio=0 want_utility=0 p
   local compose_profiles=()
   for p in "${profiles[@]}"; do
     [ "$p" = "llm" ] && want_llm=1
     [ "$p" = "tunnel" ] && want_tunnel=1
+    [ "$p" = "audio" ] && want_audio=1
+    [ "$p" = "utility" ] && want_utility=1
     compose_profiles+=("$p")
   done
   if [ "$want_llm" = 1 ]; then
@@ -417,9 +426,25 @@ up() {
   local args=(); for p in "${compose_profiles[@]}"; do args+=(--profile "$p"); done
   log "docker compose ${args[*]} up -d --remove-orphans"
   docker compose "${args[@]}" up -d --remove-orphans
+  # These were started on purpose; the watchdog must not restart them again.
+  watchdog_forget "${profiles[@]}"
   if [ "$want_llm" = 1 ]; then
-    log "aeon4: waiting for chat model health on :9193 (first load ~3 min)"
-    wait_healthy aeon4 600 || warn "aeon4 is still loading — check: ./sparkstack.sh logs aeon4"
+    log "spark-cu: waiting for chat model health on :9193 (first load ~1 min)"
+    wait_healthy spark-cu 600 || warn "spark-cu is still loading — check: ./sparkstack.sh logs spark-cu"
+  fi
+  if [ "$want_utility" = 1 ]; then
+    local svc
+    for svc in d1-decide embeddings reranker; do
+      wait_healthy "$svc" 120 || warn "$svc is still loading — check: ./sparkstack.sh logs $svc"
+    done
+  fi
+  if [ "$want_audio" = 1 ]; then
+    local svc
+    log "whisper-x: waiting for STT model warm-up on :9191 (first start ~5 min)"
+    wait_healthy whisper-x 900 || warn "whisper-x is still warming — check: ./sparkstack.sh logs whisper-x"
+    for svc in tts-zonos3 tts-api; do
+      wait_healthy "$svc" 180 || warn "$svc is still warming — check: ./sparkstack.sh logs $svc"
+    done
   fi
 }
 
@@ -442,6 +467,8 @@ down() {
   local args=(); for p in "${DOWN_PROFILES[@]}"; do args+=(--profile "$p"); done
   log "docker compose ${args[*]} down --remove-orphans"
   docker compose "${args[@]}" down --remove-orphans
+  # Nothing shed by the watchdog should come back on its own after a full stop.
+  watchdog_clear
 }
 ps()      { ensure_docker; docker compose ps; }
 logs()    { ensure_docker; [ $# -ge 1 ] || die "usage: ./sparkstack.sh logs <service>"; docker compose logs -f "$@"; }
@@ -455,9 +482,9 @@ TEST_FAILURES=0
 
 # The single list of testable services (check_<name> runs the probe).
 TEST_SERVICES=(
-  d1-decide embeddings reranker aeon4 image-flux3 whisper-x
+  d1-decide embeddings reranker spark-cu image-flux3 whisper-x
   nemotron-diarizer tts-api status prometheus grafana gpu-exporter
-  litellm librechat meilisearch code-interpreter rag-rerank searxng lightpanda docling web-scraper
+  litellm librechat meilisearch code-interpreter rag-rerank searxng ddgs lightpanda docling web-scraper
   cloudflared
 )
 
@@ -555,12 +582,12 @@ check_gpu-exporter() {
   echo "    gpu-exporter: sample ${age}s old"
 }
 
-# aeon4: AEON4 chat on vLLM (:9193) — health + a real chat completion
-check_aeon4() {
+# spark-cu: chat endpoint (:9193) — health + a real chat completion
+check_spark-cu() {
   local reply
   curl -fsS -m 10 "http://localhost:9193/health" >/dev/null \
-  && reply="$(post_json 9193 /v1/chat/completions '{"model":"aeon4","messages":[{"role":"user","content":"Reply with exactly: OK"}],"max_tokens":64,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}')" \
-  && echo "    aeon4: chat replied: $(echo "$reply" | python3 -c 'import json,sys; print(((json.load(sys.stdin)["choices"][0]["message"].get("content")) or "").strip()[:40])')"
+  && reply="$(post_json 9193 /v1/chat/completions '{"model":"sparkstack-chat","messages":[{"role":"user","content":"Reply with exactly: OK"}],"max_tokens":64,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}')" \
+  && echo "    spark-cu: chat replied: $(echo "$reply" | python3 -c 'import json,sys; print(((json.load(sys.stdin)["choices"][0]["message"].get("content")) or "").strip()[:40])')"
 }
 
 # image-flux3: a real 512x512 generation (warm ~5s incl. ComfyUI overhead; also
@@ -576,12 +603,12 @@ check_image-flux3() {
 }
 
 # whisper-x: health endpoint; a real transcription needs an audio file, so this
-# warms the HTTP path only (Whisper loads at startup; the align and diarization
-# models load on the first real request)
+# warms the HTTP path only (Whisper loads and warms at startup; the align and
+# diarization models load on the first real request)
 check_whisper-x() {
-  wait_healthy whisper-x 600 \
+  wait_healthy whisper-x 900 \
  && curl -fsS -m 60 "http://localhost:$(svc_port whisper-x 8003)/health" >/dev/null \
- && echo "    whisper-x: /health ok (cuda, whisper-large-v3)"
+ && echo "    whisper-x: /health ok (cuda, warmed)"
 }
 
 # tts-api: health + a short synthesis through the OpenAI-compatible adapter
@@ -743,6 +770,19 @@ assert browser.get("success") is True, browser
 ' && echo "    web-scraper: static + browser scrape ok (${route} egress)"
 }
 
+check_ddgs() {
+  docker compose -p sparkstack exec -T ddgs python -c '
+import json, urllib.request, urllib.parse
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+url = "http://127.0.0.1:8080/search?" + urllib.parse.urlencode({"q": "Python programming language", "format": "json", "max_results": 5})
+with opener.open(url, timeout=90) as response:
+    data = json.load(response)
+results = data.get("results") or []
+assert results, data
+print(f"    ddgs: live search returned {len(results)} results")
+'
+}
+
 check_lightpanda() {
   docker compose -p sparkstack exec -T lightpanda bash -c \
     'exec 3<>/dev/tcp/127.0.0.1/9223' \
@@ -810,8 +850,6 @@ cmd_install() {
   prepare_layout
   download_models all
   build
-  log "pulling AEON4 serving image"
-  docker compose --profile llm pull aeon4
   up
   log "done"
   print_endpoints
@@ -891,20 +929,46 @@ cmd_persist() {
   log "start it now with: sudo systemctl start sparkstack.service"
 }
 
+reload_prometheus() {
+  local port
+  port="$(svc_port prometheus 9090)" || return 1
+  curl -fsS -m 10 -X POST "http://localhost:$port/-/reload" >/dev/null
+}
+
+cmd_reload() {
+  ensure_docker
+  if reload_prometheus; then
+    log "prometheus configuration reloaded"
+  else
+    warn "prometheus is not running — start it with: ./sparkstack.sh up status"
+    return 1
+  fi
+}
+
 cmd_update() {
   ensure_env
-  build
-  # Recreate only what was actually running, including the AEON4 chat container.
-  local running=()
-  for p in "${BUILD_PROFILES[@]}" status tunnel llm; do
+  ensure_docker
+  # Recreate only what was actually running, including the spark-cu chat
+  # container, and build only the profiles that need images.
+  local running=() buildable=() p bp
+  for p in "${BUILD_PROFILES[@]}" status tunnel; do
     if profile_running "$p"; then running+=("$p"); fi
   done
-  if profile_running llm; then
-    log "pulling AEON4 serving image"
-    docker compose --profile llm pull aeon4
+  for p in "${running[@]}"; do
+    for bp in "${BUILD_PROFILES[@]}"; do
+      if [ "$p" = "$bp" ]; then buildable+=("$p"); fi
+    done
+  done
+  if [ ${#buildable[@]} -gt 0 ]; then
+    build "${buildable[@]}"
+  else
+    log "no buildable profiles running; skipping image build"
   fi
   if [ ${#running[@]} -gt 0 ]; then
     up "${running[@]}"
+    if profile_running status; then
+      reload_prometheus || warn "prometheus reload failed — restart it with: docker compose --profile status restart prometheus"
+    fi
   else
     log "nothing was running; start with: ./sparkstack.sh up"
   fi
@@ -922,8 +986,9 @@ main() {
     prepare)  prepare_layout ;;
     source)   fetch_source ;;
     download) download_models "${1:-all}" ;;
-    build)    build ;;
+    build)    build "$@" ;;
     up)       up "$@" ;;
+    reload)   cmd_reload ;;
     persist|enable) cmd_persist "$@" ;;
     down)     down ;;
     status|ps) ps ;;
