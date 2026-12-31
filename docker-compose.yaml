@@ -114,6 +114,9 @@ services:
       - ${SPARK_CU_MODEL:-/models/NemoChonk-Nano-95B-A7B-Preview-Derisked-v2}
       - --eagle3-mtp
       - ${SPARK_CU_EAGLE3_FILE:-/models/sparkcu/eagle3_v10_crown.safetensors}
+      # Optional DFlash2 block drafter used next to EAGLE-3. Empty disables it.
+      - --dflash
+      - ${SPARK_CU_DFLASH_DIR:-}
       - --served-model-name
       - sparkstack-chat
       - --preset
