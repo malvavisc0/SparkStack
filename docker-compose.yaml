@@ -94,6 +94,10 @@ services:
         SPARK_CU_REF: ${SPARK_CU_REF:-main}
     image: ${SPARK_CU_IMAGE:-sparkstack-spark-cu:latest}
     ports: ["9193:8000"]
+    environment:
+      # One log line per request, including think_guard=closed when the
+      # engine forced the thinking block to end. See scripts/engine_requests.sh.
+      SPARK_REQUEST_LOG: ${SPARK_REQUEST_LOG:-1}
     volumes:
       - ./models:/models:ro
     ipc: host
