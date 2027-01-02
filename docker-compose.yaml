@@ -98,6 +98,14 @@ services:
       # One log line per request, including think_guard=closed when the
       # engine forced the thinking block to end. See scripts/engine_requests.sh.
       SPARK_REQUEST_LOG: ${SPARK_REQUEST_LOG:-1}
+      # Optional MoE prefill kernel variants (engine reads them at runtime;
+      # empty = engine default). See docs on the A/B results before enabling.
+      SPARK_V11_PF_MOE_L2WAVE: ${SPARK_V11_PF_MOE_L2WAVE:-}
+      SPARK_V106_MOE_MODE: ${SPARK_V106_MOE_MODE:-}
+      SPARK_V107_MOE_BN256: ${SPARK_V107_MOE_BN256:-}
+      # Replay reasoning from only the most recent N assistant turns (empty = all;
+      # only in the fork build). Unverified against a real looping session.
+      SPARK_REASONING_REPLAY_TURNS: ${SPARK_REASONING_REPLAY_TURNS:-}
     volumes:
       - ./models:/models:ro
     ipc: host
@@ -136,6 +144,21 @@ services:
       # 54.4 GiB as bitplane-inplace but avoids its small-suffix unpack cost.
       - --kv-tokens
       - ${SPARK_CU_KV_TOKENS:-5242880}
+      # Precision of the gated-delta projections and the LM head. An explicit flag
+      # overrides the preset, so the defaults repeat the v12-crown preset values
+      # (nvfp4 / fp8). bf16 restores checkpoint precision and is measurably slower.
+      - --quant-gdp
+      - ${SPARK_CU_QUANT_GDP:-nvfp4}
+      - --quant-lm-head
+      - ${SPARK_CU_QUANT_LM_HEAD:-fp8}
+      # Optional v12-turbo decode overlays (empty = not loaded). The FITQ patch is
+      # required by --preset v12-turbo; the QTIP file is optional on top of it.
+      - --fitq-eora
+      - ${SPARK_CU_FITQ_FILE:-}
+      - --qtip-eora-w1
+      - ${SPARK_CU_QTIP_FILE:-}
+      - --qtip-eora-c
+      - ${SPARK_CU_QTIP_C:-0.45}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
       interval: 30s
