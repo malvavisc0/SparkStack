@@ -7,19 +7,20 @@
 # Driven by watchdog.timer (~30s). Each run:
 #   - read MemAvailable from /proc/meminfo
 #   - if below the threshold, shed in product order: vision (bursty, biggest
-#     non-chat profile) first, then audio, then utility (several GB of
-#     llama-server models that can be restarted), then the chat model last.
-#     The chat service is the product — it dies last, only when the host would
-#     otherwise thrash. Status is never touched.
+#     non-chat profile) first, then audio, then utility services individually
+#     (d1-decide, embeddings, reranker — several GB of restartable llama-server
+#     models), then the chat model last. The chat service is the product — it
+#     dies last, only when the host would otherwise thrash. Status is never
+#     touched.
 #   - once available memory has recovered and stayed above the resume line,
-#     restart the shed profiles one per run, most recently shed first (so the
+#     restart what was shed one entry per run, most recently shed first (so the
 #     chat model comes back before audio and vision).
 #   - append every action to ./data/watchdog.log
 #
 # The spark.cu chat container (`llm` profile) is the memory anchor; vision is
-# the cold profile, audio ships warm by default, and utility (reranker /
-# embeddings / d1-decide) is shed before chat. This only fires when something
-# outside the plan is eating memory.
+# the cold profile, audio ships warm by default, and utility services are shed
+# one at a time before chat (decision model, embeddings, reranker). This only
+# fires when something outside the plan is eating memory.
 set -euo pipefail
 
 COMPOSE_DIR="${SPARKSTACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -68,14 +69,24 @@ shed() { # profile: stop it and remember it for the restart path
   printf '%s\n' "$1" >>"$SHED_FILE"
 }
 
+shed_service() { # service in the utility profile: stop just it
+  echo "$ts low memory (${avail_mb} MiB < ${THRESHOLD_MB}) -> docker compose --profile utility stop $1" >>"$LOG"
+  docker compose --profile utility stop "$1"
+  printf '%s\n' "$1" >>"$SHED_FILE"
+}
+
 if [ "$avail_mb" -lt "$THRESHOLD_MB" ]; then
   rm -f "$OK_FILE"
   if profile_running vision; then
     shed vision
   elif profile_running audio; then
     shed audio
-  elif profile_running utility; then
-    shed utility
+  elif service_running d1-decide; then
+    shed_service d1-decide
+  elif service_running embeddings; then
+    shed_service embeddings
+  elif service_running reranker; then
+    shed_service reranker
   elif profile_running llm; then
     # Last resort: the chat model. Stopping this is better than an OOM kill.
     shed llm
@@ -98,11 +109,19 @@ if [ "$ok" -lt "$RESUME_RUNS" ]; then
   exit 0
 fi
 rm -f "$OK_FILE"
-profile="$(tail -n 1 "$SHED_FILE")"
-if docker compose --profile "$profile" start; then
-  # Drop the last line: the profile just restarted.
+entry="$(tail -n 1 "$SHED_FILE")"
+case "$entry" in
+  d1-decide|embeddings|reranker)
+    start_cmd=(docker compose --profile utility start "$entry")
+    ;;
+  *)
+    start_cmd=(docker compose --profile "$entry" start)
+    ;;
+esac
+if "${start_cmd[@]}"; then
+  # Drop the last line: the entry just restarted.
   sed -i '$ d' "$SHED_FILE"
-  echo "$ts memory recovered (${avail_mb} MiB >= ${RESUME_MB} for ${RESUME_RUNS} runs) -> docker compose --profile $profile start" >>"$LOG"
+  echo "$ts memory recovered (${avail_mb} MiB >= ${RESUME_MB} for ${RESUME_RUNS} runs) -> ${start_cmd[*]}" >>"$LOG"
 else
-  echo "$ts memory recovered (${avail_mb} MiB) but docker compose --profile $profile start failed; retrying after ${RESUME_RUNS} more runs" >>"$LOG"
+  echo "$ts memory recovered (${avail_mb} MiB) but ${start_cmd[*]} failed; retrying after ${RESUME_RUNS} more runs" >>"$LOG"
 fi

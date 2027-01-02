@@ -117,20 +117,20 @@ recreate the service with `./sparkstack.sh up llm`. Build/model pins live in
 On unified memory an overrun does not error; it freezes the machine. The
 spark.cu chat container is the memory anchor (~54.4 GiB weights + ~1.7 GiB
 vision + KV/hidden buffers); if available memory drops below 10 GiB the watchdog sheds `vision`
-first, then `audio`, then `utility` (reranker/embeddings/d1-decide, several GiB
-of restartable llama-server models), and stops the chat container last. Status
-is left alone. The 10 GiB threshold is deliberate: the host runs earlyoom,
+first, then `audio`, then utility services one at a time in the order
+`d1-decide` → `embeddings` → `reranker`, and stops the chat container last.
+Status is left alone. The 10 GiB threshold is deliberate: the host runs earlyoom,
 which SIGTERMs the biggest process once available memory reaches 5% (~6.2 GiB),
 so the watchdog must shed gracefully above that line. Keep
 `SPARKSTACK_MIN_MB` (watchdog override) at or above 10240. Note that
 `spark.cu` retains 5× hidden buffers after a long prompt; restarting `spark-cu`
 reclaims them if a 384K/512K experiment leaves memory tight.
 
-Shed profiles come back on their own. The watchdog remembers every profile it
-stopped (`data/watchdog.shed`) and, once available memory has stayed at or
-above 20 GiB (`SPARKSTACK_RESUME_MB`) for 5 minutes, restarts them one per
-run, most recently shed first — so the chat model returns before audio and
-vision. A dip below 20 GiB restarts the 5-minute wait. Each restart needs that
+Shed services come back on their own. The watchdog remembers every profile or
+utility service it stopped (`data/watchdog.shed`) and, once available memory has
+stayed at or above 20 GiB (`SPARKSTACK_RESUME_MB`) for 5 minutes, restarts them
+one per run, most recently shed first — so the chat model returns before audio
+and vision. A dip below 20 GiB restarts the 5-minute wait. Each restart needs that
 headroom again, so a profile shed repeatedly comes back only when memory really
 recovers. `./sparkstack.sh down` forgets the list, and `./sparkstack.sh up`
 drops the profiles it starts, so nothing stopped on purpose is restarted.

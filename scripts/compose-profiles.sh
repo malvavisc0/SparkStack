@@ -29,6 +29,10 @@ profile_running() {
   return 1
 }
 
+service_running() {
+  [ -n "$(docker compose -p sparkstack ps -q --status running "$1" 2>/dev/null)" ]
+}
+
 # Profiles the memory watchdog stopped (scripts/watchdog.sh), oldest shed
 # first. It restarts them once available memory recovers; `down` clears the
 # list and `up` drops the profiles it starts by hand.
@@ -39,10 +43,16 @@ watchdog_shed_file() {
 watchdog_forget() { # profile...
   local file; file="$(watchdog_shed_file)"
   [ -s "$file" ] || return 0
-  local p kept=() skip a
+  local p kept=() skip a svcs svc
   while read -r p; do
     skip=0
-    for a in "$@"; do [ "$p" = "$a" ] && skip=1; done
+    for a in "$@"; do
+      [ "$p" = "$a" ] && skip=1
+      svcs="$(compose_services_for "$a" || true)"
+      for svc in $svcs; do
+        [ "$p" = "$svc" ] && skip=1
+      done
+    done
     [ "$skip" = 1 ] || kept+=("$p")
   done <"$file"
   if [ "${#kept[@]}" -gt 0 ]; then
